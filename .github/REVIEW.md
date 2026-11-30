@@ -174,7 +174,13 @@ part at a time, the way a sound travels first.
     approved, the lattice anchored to the world with the free cells' occupancy built once and
     shared, its drift measured as every path's length within a clearance, the count of places whose
     vertices changed with the largest movement, and a walking source's keys kept against flipped
-    under both lattices.
+    under both lattices. Before the lattice, d68493c mends the polish, which stalled on a grazed leg
+    since every compass step that shortened the path turned the leg into the edge, so its steps
+    include the two legs, and the release sweeps until none drops a vertex after the scan found a
+    free vertex passed once; the farthest vertex reads 0.150, 0.121 and 0.105 on the walls, slab and
+    box against 0.150, 0.150 and 0.187, no bound relaxed. The lattice is measured on top of it by
+    the length rule, a path shorter or equal within a clearance and any longer one a fault listed
+    with its cause.
 
 ## Verdicts
 
@@ -1013,3 +1019,27 @@ walls cast 3,854 rays a place against 3,876, so the cost is the same. The machin
 33 while this ran, so no times are given, and the third commit's are measured again.
 
 No bound is relaxed. The lattice's measure follows this commit.
+
+Item 10, the paths the lattice lengthened, traced before the lattice commit since the rule counts
+a longer path as a fault. The world lattice gave a longer path than d68493c at 111 places of the
+walls, 50 of the slab and 2 of the box, up to 0.212 m. The place (4, 1.5, -2.5) of the walls shows
+the cause. The two vertices at the first wall's edge lie 0.1 m apart, and the lattice's coarse path
+left them at a height of 1.35 m where the straight line puts them near 0.4 m. Moving either alone
+down the edge shortens the path by about half the step and lengthens the short leg between them by
+nearly as much, so the pattern search finds no step that pays and stops, and a second Refine of
+the same path moves them only 0.13 m. The old lattice has the same fault whenever its coarse path
+is high at an edge, which is why the figures below also show paths shorter by more than 0.05 m at
+the old lattice. A new move shifts two neighboring vertices together by the same step, which keeps
+the short leg as it is, and the test starts from the two vertices and the third of that place.
+
+The farthest any vertex lies from a surface, with the bound of 0.2, and the paths against
+d68493c, 1,166, 1,274 and 486 places:
+
+    two walls  0.150 -> 0.150   shorter by over 0.05 m at 90, worst 0.211, longer at none
+    slab       0.121 -> 0.134   shorter by over 0.05 m at 15, worst 0.100, longer at none
+    box        0.105 -> 0.105   shorter by over 0.05 m at 0, worst 0.001, longer at none
+
+The mean change of a path is -13.1, -7.9 and -0.1 mm, the closed room is identical, and the places
+with no path are the same, 2 of the walls and 7 of the slab. The walls cast 4,213 rays a place
+against 3,854, the slab 1,701 against 1,651 and the box 981 against 968. The walk's keys flip
+nowhere. No bound is relaxed, and the lattice is measured on top of this commit.

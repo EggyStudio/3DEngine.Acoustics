@@ -330,6 +330,32 @@ public sealed class DiffractionTests
     }
 
     [Fact]
+    public void Two_Vertices_Either_Side_Of_An_Edge_Move_Together_Down_The_Edge()
+    {
+        // The two vertices at the first wall's edge are a tenth of a meter apart and a meter and a
+        // third above the straight line, which is where a coarse path that is lifted early leaves
+        // them. Moving either alone along the edge lengthens the short leg between them nearly as
+        // much as it shortens the path, so only a move of both together brings them down.
+        var walls = new UnionField()
+            .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
+            .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2);
+        var world = new FieldCaster(walls, walls.SurfaceAt);
+        var path = new List<Vector3>
+        {
+            new(-3f, 0f, 0f), new(-1.05871f, 1.34706f, 2.00830f), new(-0.96650f, 1.34980f, 2.04301f),
+            new(0.94432f, 1.43734f, -2.01825f), new(4f, 1.5f, -2.5f),
+        };
+
+        EdgeSearch.Refine(world, walls, path, Clearance);
+
+        // The taut path rises with its length, so it is under half a meter high at the first edge,
+        // where the vertices were left a meter and a third high.
+        Assert.InRange(path[1].Y, 0f, 0.6f);
+        for (var k = 1; k < path.Count; k++)
+            Assert.True(EdgeSearch.Clear(world, path[k - 1], path[k]));
+    }
+
+    [Fact]
     public void A_Path_Whose_Leg_The_World_Blocks_Is_Not_Returned()
     {
         // The field shows nothing where the world has a wall, as a host whose two disagree would,

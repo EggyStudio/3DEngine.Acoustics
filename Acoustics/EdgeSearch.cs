@@ -83,6 +83,8 @@ internal static class EdgeSearch
             var moved = false;
             for (var i = 1; i < path.Count - 1; i++)
                 moved |= Polish(world, field, path, i, clearance);
+            for (var i = 1; i < path.Count - 2; i++)
+                moved |= PolishPair(world, field, path, i, clearance);
             Shorten(world, field, path, clearance);
             if (!moved) break;
         }
@@ -706,6 +708,64 @@ internal static class EdgeSearch
         path[i] = here;
         return legs < start - 1e-4f;
     }
+
+    // The pattern search of Polish for two neighboring vertices moved together by the same step.
+    // Two vertices that bracket an edge sit a few centimeters apart, so moving either alone along
+    // the edge lengthens the short leg between them by nearly as much as it shortens the rest, and
+    // the path creeps down a valley that only a move of both together crosses.
+    private static bool PolishPair(IAcousticWorld world, IAcousticField field, List<Vector3> path,
+        int i, float clearance)
+    {
+        var before = path[i - 1];
+        var after = path[i + 2];
+        var first = path[i];
+        var second = path[i + 1];
+        var cost = PairCost(field, before, first, second, after, clearance);
+        var start = cost;
+        for (var step = 0.2f; step > 0.001f; step *= 0.5f)
+        {
+            var better = true;
+            for (var turn = 0; better && turn < 8; turn++)
+            {
+                better = false;
+                var shift = Vector3.Zero;
+                foreach (var way in Compass)
+                {
+                    var a = first + way * step;
+                    var b = second + way * step;
+
+                    // The legs alone are tried first, since the penalty is never negative and a
+                    // move that does not shorten them is passed over before any ray is cast.
+                    if (Vector3.Distance(before, a) + Vector3.Distance(b, after)
+                        >= Vector3.Distance(before, first) + Vector3.Distance(second, after) - 1e-5f)
+                        continue;
+                    if (field.Distance(a) < clearance * 0.98f || field.Distance(b) < clearance * 0.98f)
+                        continue;
+                    if (!Clear(world, before, a) || !Clear(world, a, b) || !Clear(world, b, after))
+                        continue;
+                    var through = PairCost(field, before, a, b, after, clearance);
+                    if (through >= cost - 1e-5f) continue;
+                    cost = through;
+                    shift = way * step;
+                    better = true;
+                }
+
+                first += shift;
+                second += shift;
+            }
+        }
+
+        path[i] = first;
+        path[i + 1] = second;
+        return cost < start - 1e-4f;
+    }
+
+    // The length of the three legs about two vertices, with the penalty of Cost for each.
+    private static float PairCost(IAcousticField field, Vector3 before, Vector3 first, Vector3 second,
+        Vector3 after, float clearance) =>
+        Vector3.Distance(before, first) + Vector3.Distance(first, second) + Vector3.Distance(second, after)
+        + 10f * (Deficit(field, before, first, clearance) + Deficit(field, first, second, clearance)
+            + Deficit(field, second, after, clearance));
 
     // The length of the two legs, with a penalty for each meter a leg comes nearer a surface than
     // half the clearance, so a path that grazes a corner between two vertices is pushed off it.
