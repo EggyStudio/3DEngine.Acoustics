@@ -52,7 +52,21 @@ internal static class EdgeSearch
         var coarse = Coarse(field, from, to, clearance, cell);
         if (coarse is null) return null;
 
-        var path = Pull(world, coarse);
+        var path = Refine(world, field, Pull(world, coarse), clearance);
+        // A leg a surface crosses is no part of a path. The coarse steps are traced, so this holds
+        // where the field and the world agree, and where they do not the host is given none.
+        for (var i = 1; i < path.Count; i++)
+            if (!Clear(world, path[i - 1], path[i])) return null;
+        return path;
+    }
+
+    /// <summary>
+    /// A pulled path made taut, its vertices slid and polished toward the shortest path that keeps
+    /// the clearance and then let fall to the surfaces that hold it.
+    /// </summary>
+    internal static List<Vector3> Refine(IAcousticWorld world, IAcousticField field,
+        List<Vector3> path, float clearance)
+    {
         for (var pass = 0; pass < MaxPasses; pass++)
         {
             var improved = false;
@@ -83,10 +97,6 @@ internal static class EdgeSearch
         for (var i = 1; i < path.Count - 1; i++) settled |= Settle(world, field, path, i, clearance);
         if (settled) Shorten(world, field, path, clearance);
 
-        // A leg a surface crosses is no part of a path. The coarse steps are traced, so this holds
-        // where the field and the world agree, and where they do not the host is given none.
-        for (var i = 1; i < path.Count; i++)
-            if (!Clear(world, path[i - 1], path[i])) return null;
         return path;
     }
 
@@ -469,14 +479,23 @@ internal static class EdgeSearch
     private static void Release(IAcousticWorld world, IAcousticField field, List<Vector3> path,
         float clearance)
     {
-        for (var i = path.Count - 2; i >= 1; i--)
+        // Polishing the neighbors of a dropped vertex moves them, and one moved to where it is
+        // free of every surface is passed over by a single sweep, so the sweeps are repeated until
+        // none drops a vertex.
+        bool dropped;
+        do
         {
-            if (field.Distance(path[i]) <= HeldBy * clearance) continue;
-            if (!Clear(world, path[i - 1], path[i + 1])) continue;
-            path.RemoveAt(i);
-            for (var j = Math.Max(1, i - 1); j <= Math.Min(i, path.Count - 2); j++)
-                Polish(world, field, path, j, clearance);
-        }
+            dropped = false;
+            for (var i = path.Count - 2; i >= 1; i--)
+            {
+                if (field.Distance(path[i]) <= HeldBy * clearance) continue;
+                if (!Clear(world, path[i - 1], path[i + 1])) continue;
+                path.RemoveAt(i);
+                dropped = true;
+                for (var j = Math.Max(1, i - 1); j <= Math.Min(i, path.Count - 2); j++)
+                    Polish(world, field, path, j, clearance);
+            }
+        } while (dropped);
     }
 
     // Lets a vertex that is more than a few clearances from every surface fall to a place a surface
@@ -621,7 +640,31 @@ internal static class EdgeSearch
         return true;
     }
 
+    // The twenty-six directions of the steps of the pattern search of a vertex.
+    private static readonly Vector3[] Compass = MakeCompass();
+
+    private static Vector3[] MakeCompass()
+    {
+        var all = new List<Vector3>();
+        for (var dz = -1; dz <= 1; dz++)
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++)
+            if (dx != 0 || dy != 0 || dz != 0) all.Add(Vector3.Normalize(new Vector3(dx, dy, dz)));
+        return [.. all];
+    }
+
+    // The unit direction from one point to another, or nothing where they coincide.
+    private static Vector3 Toward(Vector3 from, Vector3 to)
+    {
+        var line = to - from;
+        var length = line.Length();
+        return length < 1e-6f ? Vector3.Zero : line / length;
+    }
+
     // A pattern search of one vertex, whose steps halve from a fifth of a meter to a millimeter.
+    // Each step is tried in the twenty-six compass directions and along each leg. The compass
+    // alone stalls where a leg grazes a surface and the path would shorten by sliding along that
+    // leg, since every compass step that shortens the path turns the leg into the surface.
     private static bool Polish(IAcousticWorld world, IAcousticField field, List<Vector3> path, int i,
         float clearance)
     {
@@ -637,12 +680,12 @@ internal static class EdgeSearch
             {
                 better = false;
                 var best = here;
-                for (var dz = -1; dz <= 1; dz++)
-                for (var dy = -1; dy <= 1; dy++)
-                for (var dx = -1; dx <= 1; dx++)
+                for (var k = 0; k < Compass.Length + 2; k++)
                 {
-                    if (dx == 0 && dy == 0 && dz == 0) continue;
-                    var point = here + Vector3.Normalize(new Vector3(dx, dy, dz)) * step;
+                    var way = k < Compass.Length ? Compass[k]
+                        : Toward(here, k == Compass.Length ? before : after);
+                    if (way == Vector3.Zero) continue;
+                    var point = here + way * step;
 
                     // The cost is the length of the legs and a penalty that is never negative, so
                     // a point whose legs are no shorter is passed over before any ray is cast.

@@ -279,6 +279,57 @@ public sealed class DiffractionTests
     }
 
     [Fact]
+    public void A_Vertex_Left_Out_Beside_A_Grazed_Edge_Is_Brought_In_To_The_Surface_That_Holds_It()
+    {
+        // The leg from the source to the first vertex passes the box's near edge with a few
+        // centimeters to spare, and the length falls fastest by moving the vertex up toward the
+        // box, which turns that leg into the edge. A step in any of the compass directions that
+        // shortens the path turns the leg too far, so only a step along a leg brings the vertex
+        // in, and a vertex left a quarter meter below the box is a fault. The two paths are the
+        // ones the slide leaves from a coarse path that runs a quarter meter below the box.
+        var block = new UnionField().Add(new Vector3(-1f, -1f, -1f), new Vector3(1f, 1f, 1f), 1);
+        var world = new FieldCaster(block, block.SurfaceAt);
+        var listener = new Vector3(2.5f, -0.5f, -0.5f);
+        foreach (var vertices in new[]
+        {
+            new[] { new Vector3(-0.714f, -0.164f, -1.145f), new Vector3(1.050f, -0.332f, -0.997f) },
+            new[] { new Vector3(-0.549f, -0.231f, -1.260f), new Vector3(1.187f, -0.382f, -0.997f) },
+        })
+        {
+            var path = new List<Vector3> { new(-3f, 0f, 0f) };
+            path.AddRange(vertices);
+            path.Add(listener);
+            EdgeSearch.Refine(world, block, path, Clearance);
+
+            for (var k = 1; k < path.Count; k++)
+                Assert.True(EdgeSearch.Clear(world, path[k - 1], path[k]));
+            for (var i = 1; i < path.Count - 1; i++)
+                Assert.True(block.Distance(path[i]) <= 4f * Clearance,
+                    $"Vertex {i} of {string.Join(" ", path)} lies {block.Distance(path[i])} from the box.");
+        }
+    }
+
+    [Fact]
+    public void A_Vertex_Free_Of_Every_Surface_Is_Dropped_Though_Its_Neighbor_Was_Dropped_After_It()
+    {
+        // The vertices between the wall edges are dropped from the end, and the polish of the
+        // neighbors of one dropped moves a vertex already passed to a place no surface holds, so
+        // the sweeps repeat until none drops a vertex. Without that the path to this place keeps
+        // such a vertex a quarter meter from the wall.
+        var walls = new UnionField()
+            .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
+            .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2);
+        var world = new FieldCaster(walls, walls.SurfaceAt);
+        var path = EdgeSearch.Taut(world, walls, new Vector3(-3f, 0f, 0f), new Vector3(1.5f, 4f, 0.5f),
+            Clearance, 0.25f);
+
+        Assert.NotNull(path);
+        for (var i = 1; i < path.Count - 1; i++)
+            Assert.True(walls.Distance(path[i]) <= 4f * Clearance,
+                $"Vertex {i} of {string.Join(" ", path)} lies {walls.Distance(path[i])} from a wall.");
+    }
+
+    [Fact]
     public void A_Path_Whose_Leg_The_World_Blocks_Is_Not_Returned()
     {
         // The field shows nothing where the world has a wall, as a host whose two disagree would,

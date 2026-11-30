@@ -165,7 +165,16 @@ part at a time, the way a sound travels first.
     in its sentence. The closed room reads 12.2 ms a place against 48.1, not under a millisecond,
     since a 4 m room holds about 3,400 cells and the flood reads the field once a cell; the free
     cells' occupancy is built once a tick and shared among the sources in the second commit. All
-    3,269 scanned vertices are identical before and after.
+    3,269 scanned vertices are identical before and after. The second commit is 74f24c2, pushed at
+    22:25, the polish and tightening casting a third of the rays, every scanned vertex identical; ms
+    a place over the three states, two walls 79.5, 84.1 and 66.1, the slab 24.7, 22.7 and 14.6, the
+    box 14.0, 16.2 and 5.3, the closed room 48.1, 12.2 and 10.2, the walls' rays from 11,767 to
+    3,876 and the 66 ms left mostly the coarse search. Its message carries a trailer of two lines
+    past the form, pushed before the check's verdict was read and left as pushed. A third commit is
+    approved, the lattice anchored to the world with the free cells' occupancy built once and
+    shared, its drift measured as every path's length within a clearance, the count of places whose
+    vertices changed with the largest movement, and a walking source's keys kept against flipped
+    under both lattices.
 
 ## Verdicts
 
@@ -969,3 +978,38 @@ in each place.
   shared and 53.6 cold, the closed room to 5.5, and moved vertices. It is offered as a third commit
   with its drift to accept or refuse, and the closed room stays above a millisecond whatever is
   done, since its 3,400 cells are read once.
+
+Item 10, the vertex left 0.29 m off a face, found by the trace of the lattice's box place
+(2.5, -0.5, -0.5) and fixed against the old lattice at 74f24c2, so the scan holds without the third
+commit. Two faults, each its own cause.
+
+- The polish steps in the twenty-six compass directions only. Where the leg from the source to a
+  vertex passes an edge with 3 cm to spare, the path shortens fastest by sliding the vertex back
+  along that leg, and every compass step that shortens the path turns the leg into the edge, so
+  the search stalls with the vertex a quarter meter below the box. The steps include the two
+  directions along the legs. Refine, the path after the pull, is its own function so the test can
+  start from the two paths the slide left at that place, `(-0.714, -0.164, -1.145)` and
+  `(-0.549, -0.231, -1.260)` between the source and the listener, which the old lattice's coarse
+  path never reaches. Both come to within 0.05 m of the box, where the first stayed 0.245 m
+  off before the change.
+- With that change the scan found a second fault, a vertex 0.265 m from a wall at the place
+  (1.5, 4, 0.5) of the two walls. The release drops a free vertex once, from the end, and the
+  polish of the neighbors of a dropped vertex had moved one already passed to a place no surface
+  holds. The sweeps repeat until none drops a vertex.
+
+The scan, the farthest any vertex lies from a surface, before and after, with the bound of 0.2:
+
+    two walls  0.150 -> 0.150
+    slab       0.150 -> 0.121
+    box        0.187 -> 0.105
+
+Against the old paths, 1,166, 1,274 and 486 places: a path changes at 1,154, 1,182 and 433 of them,
+by a mean length of -3.9, -4.4 and -1.8 mm, and the closed room is identical. A path is longer by
+more than 0.05 m at 4 places of the walls (worst 0.091 m) and 8 of the slab (worst 0.071 m), and
+shorter by more than that at 9 of the slab. The longer ones are not traced one by one. The extra
+directions change where each polish ends at nearly every place, and the largest rise is 0.091 m.
+The places with no path are the same, 2 of the walls and 7 of the slab. The
+walls cast 3,854 rays a place against 3,876, so the cost is the same. The machine held a load of
+33 while this ran, so no times are given, and the third commit's are measured again.
+
+No bound is relaxed. The lattice's measure follows this commit.
