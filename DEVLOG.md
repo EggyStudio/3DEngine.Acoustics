@@ -15,6 +15,8 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `54a5203` The free cells are anchored to the world in shared chunks, so the cells one search reads
+  serve the next source and place and give the same paths.
 - `af8884e` The tightening keeps the vertex it adds where it was lifted while its neighbors are
   polished, which lifts two grazed corners together.
 - `2a8d658` The polish moves two neighboring vertices together, so a pair at an edge comes down the

@@ -190,26 +190,38 @@ part at a time, the way a sound travels first.
     edge of the penalty zone with a vertex hovering 0.12 m above the slab, and the tightening that
     adds a vertex at a graze polished the added one back along the leg toward the other corner, so
     the trial came out 0.002 shorter against a margin of 0.001 and was dropped. The added vertex
-    stays where it was lifted while its neighbors are polished, from af8884e on. Against 2a8d658
-    on the old lattice no place is longer by over 0.05 m, the slab's worst reading +0.049, the
-    walls' +0.028 and the box's +0.006, the mean change +0.003, +0.010 and +0.003 m, so the paths
-    are a little longer on the whole and none by a clearance; the farthest vertex reads 0.119,
-    0.132 and 0.074, and the walls cast 3,497 rays a place against 4,213, the walk flipping no
-    key. The third commit is the lattice, af8884e being the tightening before it. Against af8884e's
-    old lattice, over 486 box, 1,274 slab and 1,166 wall places, no slab or wall place is longer by
-    over 0.05 m, the worst reading +0.012 and +0.028 m, the mean change +0.0004 and +0.0005 m, and
-    every place the old one gave none for gives a path, 6 slab and 2 wall. On the box 5 places are
-    shorter by over 0.05 m and 2 are longer, 0.066 m each, the places (4, 1, -1.5) and (4, -1.5, 1),
-    a fault listed with its cause: the coarse path over the lattice's cells takes the horizontal
-    edge of the box where the old one took the vertical edge, two routes within 0.07 m of each
-    other, and the polish keeps the edge it is given since moving to the other is a change of route
-    and no step of a vertex. The farthest vertex reads 0.150, 0.145 and 0.069 on the walls, slab and
-    box against a bound of 0.2, and the walk of a source along each axis of each scene flips no key,
-    its length changing by no more than 0.25 m a step. The walls cast 4,006 rays a place, the slab
-    1,224 and the box 828, against 3,497, 1,300 and 828. A test holds that a store shared among the
-    places reads the field less than half as often as a search that has none, with the same paths.
-    The ms a place were taken under a load that moved the closed room's from 6.0 to 18.8 between
-    runs, so they are not given.
+    stays where it was lifted while its neighbors are polished, from af8884e on. Against 2a8d658 on
+    the old lattice no place is longer by over 0.05 m, the slab's worst reading +0.049, the walls'
+    +0.028 and the box's +0.006, the mean change +0.003, +0.010 and +0.003 m, so the paths are a
+    little longer on the whole and none by a clearance; the farthest vertex reads 0.119, 0.132 and
+    0.074, and the walls cast 3,497 rays a place against 4,213, the walk flipping no key. The third
+    commit is the lattice, af8884e being the tightening before it. Against af8884e's old lattice,
+    over 486 box, 1,274 slab and 1,166 wall places, no slab or wall place is longer by over 0.05 m,
+    the worst reading +0.012 and +0.028 m, the mean change +0.0004 and +0.0005 m, and every place
+    the old one gave none for gives a path, 6 slab and 2 wall. On the box 5 places are shorter by
+    over 0.05 m and 2 are longer, 0.066 m each, the places (4, 1, -1.5) and (4, -1.5, 1), a fault
+    listed with its cause: the coarse path over the lattice's cells takes the horizontal edge of the
+    box where the old one took the vertical edge, two routes within 0.07 m of each other, and the
+    polish keeps the edge it is given since moving to the other is a change of route and no step of
+    a vertex. The farthest vertex reads 0.150, 0.145 and 0.069 on the walls, slab and box against a
+    bound of 0.2, and the walk of a source along each axis of each scene flips no key, its length
+    changing by no more than 0.25 m a step. The walls cast 4,006 rays a place, the slab 1,224 and
+    the box 828, against 3,497, 1,300 and 828. A test holds that a store shared among the places
+    reads the field less than half as often as a search that has none, with the same paths. The ms a
+    place were taken under a load that moved the closed room's from 6.0 to 18.8 between runs, so
+    they are not given. Then af8884e, the tightening keeping its added vertex where it was lifted
+    while its neighbors are polished, found by tracing the lattice's longer slab places, after which
+    no place is longer by over 0.05 m against 2a8d658. The third commit is 54a5203, pushed at 23:25
+    with it, the free cells anchored to the world in chunks shared across sources and places;
+    against af8884e no slab or wall place is longer (worst 0.012 and 0.028 m), 6 slab and 2 wall
+    places gain a path, the farthest vertex reads 0.150, 0.145 and 0.069 against 0.2, the walk flips
+    no key, and two box places are 0.066 m longer where the coarse path takes the horizontal edge
+    for the vertical, two routes within 0.07 m the polish cannot switch, listed as the one fault;
+    143 tests. Accepted on the length rule with that fault listed. The benchmark line gives the
+    time a path by scene for the three states and the store's cold and warm cost, taken under a
+    load that was not quiet, the walls from 82.7 to 79.9 to 60.4 ms alone and 40.4 shared, the slab
+    16.6, 15.5, 13.4 and 9.1, the box 7.6, 6.7, 6.3 and 5.8, the closed room unchanged by paths as
+    the control. Done.
 
 ## Verdicts
 
@@ -1072,3 +1084,31 @@ The mean change of a path is -13.1, -7.9 and -0.1 mm, the closed room is identic
 with no path are the same, 2 of the walls and 7 of the slab. The walls cast 4,213 rays a place
 against 3,854, the slab 1,701 against 1,651 and the box 981 against 968. The walk's keys flip
 nowhere. No bound is relaxed, and the lattice is measured on top of this commit.
+
+Item 10, the benchmark line. The time a path by scene for the three states, in processor
+milliseconds a place over 1,166, 1,274 and 486 places, each search alone and then with the store
+shared across the places:
+
+    two walls   2a8d658 82.7   af8884e 79.9   54a5203 60.4 alone, 40.4 shared
+    slab        2a8d658 16.6   af8884e 15.5   54a5203 13.4 alone,  9.1 shared
+    box         2a8d658  7.6   af8884e  6.7   54a5203  6.3 alone,  5.8 shared
+    closed room 2a8d658 14.7   af8884e 14.1   54a5203 15.8 alone,  6.5 shared
+
+The machine was not quiet. Another session's test run held the load at 8 to 9 through every state,
+so the figures stand in order and not as absolute times. The wall time a place is within a
+millisecond of the processor time in each row. The closed room gives no path, so no change to the
+paths touches it, and it is the control: its three alone readings lie within 12 percent of each
+other, against 12.2 ms at d68493c, and its shared reading is 6.5 against 6.0 on a quiet machine, so
+the load moved it by little. The walls, slab and box fall at each state, the walls from 82.7 to
+60.4 ms alone and to 40.4 shared, the slab from 16.6 to 13.4 and to 9.1, the box from 7.6 to 6.3
+and to 5.8. The rays a place agree with the earlier Replies, the walls 4,213, 3,497 and 4,006 and
+the slab 1,701, 1,300 and 1,224, so the walls' fall in time comes from the cells the store shares
+and not from fewer rays. The worst place reads 229, 216 and 158 ms on the walls, 116 shared.
+
+The store's cold and warm cost, the first place searched into an empty store and then the same
+place again, in processor milliseconds: the walls 70.9 and 36.9, the slab 63.9 and 49.5, the box
+12.4 and 3.6 and the closed room 20.3 and 6.6, against 57.2 and 59.0, 61.9 and 58.4, 12.1 and 5.0
+and 21.6 and 13.5 with no store. A second search of a place costs half or less of the first where
+the store is shared, in the walls, box and closed room, and four fifths in the slab. The first
+reading of each scene carries the one-time compile of the code it runs. A rerun on a quiet machine
+gives the absolute times, if the owner asks for them. The item is done.
