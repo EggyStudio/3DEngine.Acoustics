@@ -1,0 +1,42 @@
+[Devlog](https://github.com/EggyStudio/3DEngine.Acoustics/blob/main/DEVLOG.md) [Cheatsheet](https://github.com/EggyStudio/3DEngine.Acoustics/blob/main/CHEATSHEET.md)
+
+# Acoustics
+
+Acoustics is a library an engine takes as a git submodule, for the sound of a three-dimensional
+world as numbers and samples. It answers how a sound reaches a listener through a world that
+changes, blocked by a wall, muffled through it, bent round a corner and carried on by the room. It
+references no engine, and an engine binds it by giving it the world and playing what it returns.
+
+## What it holds
+
+The module has no code yet. Its first parts are the way a sound travels, which this section lists
+as each lands.
+
+## Taking it into an engine
+
+An engine adds the repository as a git submodule under `modules/` and references its project, here
+from a project one folder below the engine's root.
+
+```bash
+git submodule add https://github.com/EggyStudio/3DEngine.Acoustics.git modules/Acoustics
+```
+
+```xml
+<ProjectReference Include="..\modules\Acoustics\Acoustics\Acoustics.csproj" />
+```
+
+The project builds the assembly `3DEngine.Acoustics`, whose types are in the namespace `Acoustics`.
+The package is not published, so the submodule is the one way to take the module.
+
+A clone of the engine fetches the module with `git clone --recurse-submodules`, or with
+`git submodule update --init` in a clone made without it, and a workflow checks it out with
+`submodules: true` on `actions/checkout`. A change the engine uses is committed and pushed here
+before the engine's commit that moves its pointer, so the engine's history never names a commit
+this repository does not have.
+
+## What a host gives and takes
+
+The module plays nothing and keeps no thread. A host gives it the world as a field of distances or
+a call that answers a ray, the listener, the sources and the contacts, and takes back gains,
+delays, filters and blocks of samples for its own playback. What the module needs of the host is an
+interface it declares, which the host implements where it binds the module.
