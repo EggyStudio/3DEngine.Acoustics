@@ -15,6 +15,11 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `6d6642b` An end shut in by walls gives no path at once, found by flooding the two ends over the
+  cells the search steps between, and a path round an edge is kept while the source and the listener
+  together move less than a cell.
+- `6f6b561` Every leg of a diffracted path is clear of surfaces, since the coarse steps are traced
+  along their length and a path with a blocked leg is given up.
 - `cf0f424` The path finder drops a vertex no surface holds or lets it fall to the corner the path
   bends round, so every vertex of a taut path lies within four clearances of a surface.
 - `74db722` The speakers are a layout of stereo, a ring or a sphere that pans a sound by its

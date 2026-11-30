@@ -160,7 +160,12 @@ part at a time, the way a sound travels first.
     steps the coarse path bent and not every step, the passes bounded by a count the Reply
     justifies, and the polish and settling run once; the scan of item 9 holds every path at the same
     vertices within a clearance and every leg clear before and after, so the cuts change no path,
-    and the benchmark line gives the time a path by scene before and after. The cell stays 0.25.
+    and the benchmark line gives the time a path by scene before and after. The cell stays 0.25. The
+    first commit is 6d6642b on 2026-11-30, pushed at 22:07, amended once before the push for a word
+    in its sentence. The closed room reads 12.2 ms a place against 48.1, not under a millisecond,
+    since a 4 m room holds about 3,400 cells and the flood reads the field once a cell; the free
+    cells' occupancy is built once a tick and shared among the sources in the second commit. All
+    3,269 scanned vertices are identical before and after.
 
 ## Verdicts
 
@@ -922,3 +927,45 @@ at a time, cell 0.25, in a build of the tests on this machine, before and after.
 The open scenes stay within the noise of a run, which is about 5 ms on the walls, since the flood
 runs only where 2,048 expansions did not reach the goal. The first reading of the closed room,
 52.5 ms, was a smaller scan.
+
+Item 10, second commit, the polish and the tightening.
+
+- The rest is not the pull. A count of rays by stage over the two walls reads, in milliseconds a
+  place and rays a place, the coarse search 56 and 0, the pull about 0 and 29, the slide 2.2 and
+  1,008, the polish 17.2 and 3,871, the tightening 16.7 and 6,557, and the release and settling
+  0.6 and 297. The pull casts 29 rays a place along the steps the coarse path bent, so there is
+  nothing in it to cut, and it is left as it was. The rest is the polish and the tightening.
+- The polish passes over a candidate point whose legs are no shorter than the vertex's own before
+  any ray is cast, since its cost is the length of the legs and a penalty that is never negative.
+  The tightening remembers the five vertices about a leg it has tried, since the same vertices give
+  the same answer and the round after a vertex was kept came back to every leg it had left alone.
+  Both give the answer they gave before, and the polish and the tightening on the two walls cast
+  1,822 and 934 rays a place where they cast 3,871 and 6,557.
+- The passes stay at 12. A count of where the slide stops over about 2,900 paths has it stop at the
+  second to fourth pass in most, and 7 paths reach the cap, so a lower cap would change paths and a
+  higher one none worth the rays. The polish's third round still moves in 929 paths, so three
+  rounds stay as well.
+- Every path of the scan is at the same vertices as before the commit, in all 3,269 places, by the
+  same comparison as the first commit, and every leg is clear.
+- A polish that is skipped for a vertex whose neighbors have not moved was tried and left out. It
+  moves 88 paths, nine of them by more than 5 cm and the worst by 0.28 m, and saves 34 rays a
+  place on the walls.
+
+The time of a path by scene, a mean in milliseconds a place over the item 9 scan taken one at a
+time, cell 0.25, before the first commit, after it and after this one, with the rays a place.
+
+    two walls, 1,166 places  79.5 -> 84.1 -> 66.1   rays 11,767 -> 3,876
+    slab, 1,274 places       24.7 -> 22.7 -> 14.6   rays 9,590 -> 2,306
+    box, 486 places          14.0 -> 16.2 -> 5.3    rays 4,478 -> 1,288
+    closed room, 343 places  48.1 -> 12.2 -> 10.2   rays 0
+
+The run noise is about 5 ms. What remains on the walls is the coarse search, about 53 of the 66 ms,
+with some 18,000 expansions, 30,000 traced steps and a flood that stops undecided at 8,192 cells
+in each place.
+
+- The free cells' occupancy shared among the sources is not in this commit. It needs the cells
+  anchored to the world, and sizes quantized so that two sources read the same cell, and the
+  paths then move, by a measure of drift the scan can give. A try of it took the walls to 36.7 ms
+  shared and 53.6 cold, the closed room to 5.5, and moved vertices. It is offered as a third commit
+  with its drift to accept or refuse, and the closed room stays above a millisecond whatever is
+  done, since its 3,400 cells are read once.

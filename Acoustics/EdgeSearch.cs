@@ -413,11 +413,17 @@ internal static class EdgeSearch
     private static void Tighten(IAcousticWorld world, IAcousticField field, List<Vector3> path,
         float clearance)
     {
+        var tried = new HashSet<(Vector3, Vector3, Vector3, Vector3, Vector3)>();
         for (var round = 0; round < MaxPasses; round++)
         {
             var kept = false;
             for (var leg = 0; leg < path.Count - 1 && !kept; leg++)
             {
+                // A leg tried with the same vertices about it gives the same answer, and the round
+                // after a vertex was kept comes back to every leg it left alone.
+                var around = (At(path, leg - 1), path[leg], path[leg + 1], At(path, leg + 2),
+                    At(path, leg + 3));
+                if (!tried.Add(around)) continue;
                 var near = Nearest(field, path[leg], path[leg + 1]);
                 var distance = field.Distance(near);
                 var gradient = Gradient(field, near);
@@ -443,6 +449,10 @@ internal static class EdgeSearch
             if (!kept) return;
         }
     }
+
+    // The vertex at an index, or the origin past either end of the path.
+    private static Vector3 At(List<Vector3> path, int index) =>
+        index >= 0 && index < path.Count ? path[index] : Vector3.Zero;
 
     private static float Total(IAcousticField field, List<Vector3> path, float clearance)
     {
@@ -633,6 +643,10 @@ internal static class EdgeSearch
                 {
                     if (dx == 0 && dy == 0 && dz == 0) continue;
                     var point = here + Vector3.Normalize(new Vector3(dx, dy, dz)) * step;
+
+                    // The cost is the length of the legs and a penalty that is never negative, so
+                    // a point whose legs are no shorter is passed over before any ray is cast.
+                    if (Legs(before, point, after) >= legs - 1e-5f) continue;
                     if (field.Distance(point) < clearance * 0.98f) continue;
                     if (!Clear(world, before, point) || !Clear(world, point, after)) continue;
                     var through = Cost(field, before, point, after, clearance);
