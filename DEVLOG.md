@@ -8,6 +8,9 @@ or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
 Commits that day
 
+- `339347b` The module follows a sound from a source to a listener through the world as a direct or
+  transmitted path with spreading, air and wall loss, on the shapes the design asked for and the
+  Materials band values.
 - `9fb1388` The module gains its solution, its library and its xunit tests, built with warnings as
   errors and run on Linux, Windows and macOS by the build workflow.
 - `4382528` The repository gains its documents, its ignore and attribute files and the Tools module

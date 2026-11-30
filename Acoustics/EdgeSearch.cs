@@ -1,0 +1,425 @@
+using System.Numerics;
+
+namespace Acoustics;
+
+/// <summary>
+/// Finds the shortest path round what blocks a straight line, as the vertices where it bends.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Where the host gives a field, a grid of its free cells is searched for a coarse path, the path
+/// is cut short wherever a ray sees on, and each vertex left is slid along the surfaces it bends
+/// round until the path is taut. Where it gives none, the one edge nearest the line is found by
+/// casting to points offset from it, which finds a path round one edge and not round several.
+/// </para>
+/// <para>
+/// Every vertex is at least the clearance from a surface, so the rays of the path do not graze the
+/// one they bend round.
+/// </para>
+/// </remarks>
+internal static class EdgeSearch
+{
+    /// <summary>The most cells along an axis of the grid, which keeps the search a fixed
+    /// size.</summary>
+    internal const int MaxCellsAlong = 40;
+
+    private const int MaxExpansions = 60_000;
+    private const int MaxPasses = 12;
+
+    /// <summary>Whether no surface lies between two points.</summary>
+    internal static bool Clear(IAcousticWorld world, Vector3 from, Vector3 to)
+    {
+        var line = to - from;
+        var length = line.Length();
+        return length < 1e-6f || !world.Cast(from, line / length, length, out _);
+    }
+
+    /// <summary>
+    /// The taut path from one point to another across a field's free cells, both points included,
+    /// or nothing where no path is found.
+    /// </summary>
+    internal static List<Vector3>? Taut(IAcousticWorld world, IAcousticField field, Vector3 from,
+        Vector3 to, float clearance, float cell)
+    {
+        var coarse = Coarse(field, from, to, clearance, cell);
+        if (coarse is null) return null;
+
+        var path = Pull(world, coarse);
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            var improved = false;
+            for (var i = 1; i < path.Count - 1; i++)
+                improved |= Slide(world, field, path, i, clearance);
+            Shorten(world, field, path, clearance);
+            if (!improved) break;
+        }
+
+        // The slides stop where a step along one line is blocked, so each vertex is then moved by
+        // small steps in every direction until none shortens the path.
+        for (var round = 0; round < 3; round++)
+        {
+            var moved = false;
+            for (var i = 1; i < path.Count - 1; i++)
+                moved |= Polish(world, field, path, i, clearance);
+            Shorten(world, field, path, clearance);
+            if (!moved) break;
+        }
+
+        return path;
+    }
+
+    /// <summary>
+    /// A path round the edge nearest the line from one point to another, found by rays alone, as
+    /// the two ends and the vertex between them, or nothing where the line is clear or no edge is
+    /// found.
+    /// </summary>
+    internal static List<Vector3>? Edge(IAcousticWorld world, Vector3 from, Vector3 to,
+        float clearance)
+    {
+        var line = to - from;
+        var length = line.Length();
+        if (length < 1e-4f) return null;
+        var direction = line / length;
+        if (!world.Cast(from, direction, length, out var near)) return null;
+
+        // Between the first surface met from either end, so a wall of some depth is bent round
+        // from its middle.
+        var pivot = near.Point;
+        if (world.Cast(to, -direction, length, out var far))
+            pivot = (near.Point + far.Point) * 0.5f;
+
+        var u = MathF.Abs(direction.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        u = Vector3.Normalize(u - direction * Vector3.Dot(u, direction));
+        var w = Vector3.Cross(direction, u);
+
+        Candidate Try(float angle) =>
+            Probe(world, from, to, pivot, u, w, angle, clearance, length);
+        var best = Try(0f);
+        for (var k = 1; k < 8; k++) best = Better(best, Try(k * MathF.PI / 4f));
+        for (var step = MathF.PI / 8f; step > 0.03f; step *= 0.5f)
+        {
+            var center = best.Angle;
+            best = Better(best, Try(center - step));
+            best = Better(best, Try(center + step));
+        }
+
+        return float.IsPositiveInfinity(best.Length) ? null : [from, best.Vertex, to];
+    }
+
+    private readonly record struct Candidate(float Angle, float Length, Vector3 Vertex);
+
+    private static Candidate Better(Candidate a, Candidate b) => b.Length < a.Length ? b : a;
+
+    // The nearest clear vertex out from the pivot along one direction about the line.
+    private static Candidate Probe(IAcousticWorld world, Vector3 from, Vector3 to, Vector3 pivot,
+        Vector3 u, Vector3 w, float angle, float clearance, float span)
+    {
+        var outward = u * MathF.Cos(angle) + w * MathF.Sin(angle);
+        var reach = MathF.Max(span, 5f);
+        var low = 0f;
+        var high = 0.05f;
+        while (!Sees(world, from, to, pivot + outward * high))
+        {
+            low = high;
+            high *= 2f;
+            if (high > reach) return new Candidate(angle, float.PositiveInfinity, pivot);
+        }
+
+        for (var i = 0; i < 9; i++)
+        {
+            var mid = (low + high) * 0.5f;
+            if (Sees(world, from, to, pivot + outward * mid)) high = mid;
+            else low = mid;
+        }
+
+        var vertex = pivot + outward * (high + clearance);
+        return new Candidate(angle, (vertex - from).Length() + (to - vertex).Length(), vertex);
+    }
+
+    private static bool Sees(IAcousticWorld world, Vector3 from, Vector3 to, Vector3 vertex) =>
+        Clear(world, from, vertex) && Clear(world, vertex, to);
+
+    // The cells of the grid between the two points that are free of surfaces, searched for the
+    // shortest way across, A* over the neighbors of a cell in 26 directions.
+    private static List<Vector3>? Coarse(IAcousticField field, Vector3 from, Vector3 to,
+        float clearance, float cell)
+    {
+        var reach = (to - from).Length();
+        var pad = new Vector3(MathF.Max(2f, 0.5f * reach));
+        var low = Vector3.Min(from, to) - pad;
+        var extent = Vector3.Max(from, to) + pad - low;
+        var longest = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
+        var size = MathF.Max(cell, longest / MaxCellsAlong);
+        var nx = (int)MathF.Ceiling(extent.X / size);
+        var ny = (int)MathF.Ceiling(extent.Y / size);
+        var nz = (int)MathF.Ceiling(extent.Z / size);
+
+        int Index(int x, int y, int z) => (z * ny + y) * nx + x;
+        Vector3 Center(int x, int y, int z) =>
+            low + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * size;
+        (int X, int Y, int Z) Cell(Vector3 point) => (
+            Math.Clamp((int)((point.X - low.X) / size), 0, nx - 1),
+            Math.Clamp((int)((point.Y - low.Y) / size), 0, ny - 1),
+            Math.Clamp((int)((point.Z - low.Z) / size), 0, nz - 1));
+
+        var start = Cell(from);
+        var goal = Cell(to);
+        var count = nx * ny * nz;
+        var free = new sbyte[count];
+        var cost = new float[count];
+        var parent = new int[count];
+        Array.Fill(cost, float.PositiveInfinity);
+
+        var startIndex = Index(start.X, start.Y, start.Z);
+        var goalIndex = Index(goal.X, goal.Y, goal.Z);
+        free[startIndex] = free[goalIndex] = 1;
+        cost[startIndex] = 0f;
+        parent[startIndex] = -1;
+        var goalCenter = Center(goal.X, goal.Y, goal.Z);
+        var open = new PriorityQueue<int, float>();
+        open.Enqueue(startIndex, (goalCenter - Center(start.X, start.Y, start.Z)).Length());
+
+        bool Free(int index, Vector3 center)
+        {
+            if (free[index] == 0)
+                free[index] = (sbyte)(field.Distance(center) >= clearance ? 1 : 2);
+            return free[index] == 1;
+        }
+
+        for (var expanded = 0; expanded < MaxExpansions && open.TryDequeue(out var current, out _);
+            expanded++)
+        {
+            if (current == goalIndex) return Collect(parent, current, from, to, low, size, nx, ny);
+            var cx = current % nx;
+            var cy = current / nx % ny;
+            var cz = current / (nx * ny);
+            var here = Center(cx, cy, cz);
+            for (var dz = -1; dz <= 1; dz++)
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                int x = cx + dx, y = cy + dy, z = cz + dz;
+                if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
+                var index = Index(x, y, z);
+                var there = Center(x, y, z);
+                if (!Free(index, there)) continue;
+
+                // A wall thinner than a cell could lie between two free centers, so the middle
+                // of the step is read as well.
+                if (index != goalIndex && field.Distance((here + there) * 0.5f) < clearance)
+                    continue;
+                var through = cost[current] + (there - here).Length();
+                if (through >= cost[index]) continue;
+                cost[index] = through;
+                parent[index] = current;
+                open.Enqueue(index, through + (goalCenter - there).Length());
+            }
+        }
+
+        return null;
+    }
+
+    private static List<Vector3> Collect(int[] parent, int goal, Vector3 from, Vector3 to,
+        Vector3 low, float size, int nx, int ny)
+    {
+        var path = new List<Vector3> { to };
+        for (var index = parent[goal]; index >= 0 && parent[index] >= 0; index = parent[index])
+        {
+            var x = index % nx;
+            var y = index / nx % ny;
+            var z = index / (nx * ny);
+            path.Add(low + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * size);
+        }
+
+        path.Add(from);
+        path.Reverse();
+        return path;
+    }
+
+    // Keeps the farthest point a ray sees on from each point kept, so only the bends are left.
+    private static List<Vector3> Pull(IAcousticWorld world, List<Vector3> path)
+    {
+        var kept = new List<Vector3> { path[0] };
+        var at = 0;
+        while (at < path.Count - 1)
+        {
+            var next = at + 1;
+            while (next + 1 < path.Count && Clear(world, path[at], path[next + 1])) next++;
+            kept.Add(path[next]);
+            at = next;
+        }
+
+        return kept;
+    }
+
+    // Drops a vertex the path needs no more, which is one the neighbors see past with the clearance
+    // kept, and one that sits on the one before.
+    private static void Shorten(IAcousticWorld world, IAcousticField field, List<Vector3> path,
+        float clearance)
+    {
+        for (var i = path.Count - 2; i >= 1; i--)
+            if (Vector3.DistanceSquared(path[i], path[i - 1]) < 1e-6f
+                || (Clear(world, path[i - 1], path[i + 1])
+                    && Deficit(field, path[i - 1], path[i + 1], clearance) <= 0f))
+                path.RemoveAt(i);
+    }
+
+    // Moves a vertex toward its neighbors' middle or either neighbor as far as the path stays clear
+    // of surfaces, keeping the move that shortens the two legs most.
+    private static bool Slide(IAcousticWorld world, IAcousticField field, List<Vector3> path, int i,
+        float clearance)
+    {
+        var before = path[i - 1];
+        var after = path[i + 1];
+        var here = path[i];
+        var shortest = Legs(before, here, after);
+        var chosen = here;
+
+        // The middle of the neighbors is the way the path shortens, and the part of that way along
+        // the surface is the way it slides on where the surface holds it back.
+        var middle = (before + after) * 0.5f;
+        var gradient = Gradient(field, here);
+        var along = middle - here;
+        var targets = new List<Vector3> { middle, before, after };
+        if (gradient.LengthSquared() > 0f)
+        {
+            along -= gradient * Vector3.Dot(along, gradient);
+
+            // The slide is tried whole and in each of the surface's two axes, since an edge that
+            // blocks one leaves the other free.
+            var first = Vector3.Normalize(Vector3.Cross(gradient,
+                MathF.Abs(gradient.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX));
+            var second = Vector3.Cross(gradient, first);
+            targets.Add(here + along);
+            targets.Add(here + first * Vector3.Dot(along, first));
+            targets.Add(here + second * Vector3.Dot(along, second));
+        }
+
+        foreach (var target in targets)
+        {
+            var moved = March(world, field, before, here, after, target, clearance);
+            var legs = Legs(before, moved, after);
+            if (legs < shortest - 1e-4f)
+            {
+                shortest = legs;
+                chosen = moved;
+            }
+        }
+
+        if (chosen == here) return false;
+        path[i] = chosen;
+        return true;
+    }
+
+    // A pattern search of one vertex, whose steps halve from a fifth of a meter to a millimeter.
+    private static bool Polish(IAcousticWorld world, IAcousticField field, List<Vector3> path, int i,
+        float clearance)
+    {
+        var before = path[i - 1];
+        var after = path[i + 1];
+        var here = path[i];
+        var legs = Cost(field, before, here, after, clearance);
+        var start = legs;
+        for (var step = 0.2f; step > 0.001f; step *= 0.5f)
+        {
+            var better = true;
+            for (var turn = 0; better && turn < 8; turn++)
+            {
+                better = false;
+                var best = here;
+                for (var dz = -1; dz <= 1; dz++)
+                for (var dy = -1; dy <= 1; dy++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    var point = here + Vector3.Normalize(new Vector3(dx, dy, dz)) * step;
+                    if (field.Distance(point) < clearance * 0.98f) continue;
+                    if (!Clear(world, before, point) || !Clear(world, point, after)) continue;
+                    var through = Cost(field, before, point, after, clearance);
+                    if (through >= legs - 1e-5f) continue;
+                    legs = through;
+                    best = point;
+                    better = true;
+                }
+
+                here = best;
+            }
+        }
+
+        path[i] = here;
+        return legs < start - 1e-4f;
+    }
+
+    // The length of the two legs, with a penalty for each meter a leg comes nearer a surface than
+    // half the clearance, so a path that grazes a corner between two vertices is pushed off it.
+    private static float Cost(IAcousticField field, Vector3 before, Vector3 vertex, Vector3 after,
+        float clearance) =>
+        Legs(before, vertex, after) + 10f * (Deficit(field, before, vertex, clearance)
+            + Deficit(field, vertex, after, clearance));
+
+    // How far under half the clearance a segment comes to a surface, found by sphere tracing, whose
+    // steps are the distance less that half and so cannot pass a surface unseen.
+    private static float Deficit(IAcousticField field, Vector3 from, Vector3 to, float clearance)
+    {
+        var limit = 0.5f * clearance;
+        var line = to - from;
+        var length = line.Length();
+        if (length < 1e-6f) return 0f;
+        var least = limit;
+        var floor = clearance / 8f;
+        for (var at = 0f; at <= length;)
+        {
+            var distance = field.Distance(from + line * (at / length));
+            if (distance < least) least = distance;
+            if (distance <= 0f) break;
+            at += MathF.Max(distance - limit, floor);
+        }
+
+        return limit - least;
+    }
+
+    private static Vector3 Gradient(IAcousticField field, Vector3 point)
+    {
+        const float Step = 0.01f;
+        var gradient = new Vector3(
+            field.Distance(point + new Vector3(Step, 0, 0)) - field.Distance(point - new Vector3(Step, 0, 0)),
+            field.Distance(point + new Vector3(0, Step, 0)) - field.Distance(point - new Vector3(0, Step, 0)),
+            field.Distance(point + new Vector3(0, 0, Step)) - field.Distance(point - new Vector3(0, 0, Step)));
+        return gradient.LengthSquared() > 0f ? Vector3.Normalize(gradient) : Vector3.Zero;
+    }
+
+    private static float Legs(Vector3 before, Vector3 vertex, Vector3 after) =>
+        (vertex - before).Length() + (after - vertex).Length();
+
+    private static Vector3 March(IAcousticWorld world, IAcousticField field, Vector3 before,
+        Vector3 here, Vector3 after, Vector3 target, float clearance)
+    {
+        bool Fits(Vector3 point) => field.Distance(point) >= clearance * 0.98f
+            && Clear(world, before, point) && Clear(world, point, after);
+
+        const int Samples = 8;
+        var good = 0f;
+        var bad = -1f;
+        for (var k = 1; k <= Samples; k++)
+        {
+            var t = k / (float)Samples;
+            if (Fits(here + (target - here) * t)) good = t;
+            else
+            {
+                bad = t;
+                break;
+            }
+        }
+
+        if (bad >= 0f)
+            for (var i = 0; i < 8; i++)
+            {
+                var mid = (good + bad) * 0.5f;
+                if (Fits(here + (target - here) * mid)) good = mid;
+                else bad = mid;
+            }
+
+        return here + (target - here) * good;
+    }
+}

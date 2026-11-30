@@ -25,6 +25,8 @@ public sealed class Propagation
     private const int MaxCrossings = 16;
     private readonly Dictionary<int, PathSet> _sets = [];
     private float _skin = 0.002f;
+    private float _clearance = 0.05f;
+    private float _cell = 0.25f;
 
     /// <summary>A propagation over a table of surfaces.</summary>
     /// <param name="surfaces">What each surface id of the host's hits does to sound.</param>
@@ -57,6 +59,38 @@ public sealed class Propagation
         set => _skin = value > 0f && float.IsFinite(value)
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The skin must be above zero.");
+    }
+
+    /// <summary>
+    /// The host's field of signed distances, which the path round an edge reads for free cells,
+    /// or nothing where the host has none.
+    /// </summary>
+    /// <remarks>
+    /// Where it is nothing and the world is a <see cref="FieldCaster"/>, the caster's field is
+    /// read. With no field at all the path round one edge is found by rays alone, which finds a
+    /// path round one edge and charges a box one vertex, so its length is over by what the box
+    /// adds.
+    /// </remarks>
+    public IAcousticField? Field { get; set; }
+
+    /// <summary>How far in meters from a surface the vertices of a diffracted path lie, above
+    /// zero.</summary>
+    public float Clearance
+    {
+        get => _clearance;
+        set => _clearance = value > 0f && float.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The clearance must be above zero.");
+    }
+
+    /// <summary>The smallest cell in meters of the grid searched for a path round an edge, above
+    /// zero, which grows where the grid would hold too many cells.</summary>
+    public float CellSize
+    {
+        get => _cell;
+        set => _cell = value > 0f && float.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The cell size must be above zero.");
     }
 
     /// <summary>The paths of a source from the last update, or none where it was not in
@@ -104,6 +138,7 @@ public sealed class Propagation
         var walls = new float[BandValues.Count];
         Array.Fill(walls, 1f);
         var key = new HashCode();
+        var ids = new List<int>();
         var crossed = 0;
 
         var at = 0f;
@@ -119,12 +154,12 @@ public sealed class Propagation
                 // it began.
                 var from = entry.Open ? entry.Distance : 0f;
                 var id = entry.Open ? entry.Surface : hit.Surface;
-                Charge(walls, ref key, ref crossed, Surfaces.Get(id), id, reached - from);
+                Charge(walls, ref key, ids, ref crossed, Surfaces.Get(id), id, reached - from);
                 entry.Open = false;
             }
             else if (surface.Thickness > 0f)
             {
-                Charge(walls, ref key, ref crossed, surface, hit.Surface, surface.Thickness);
+                Charge(walls, ref key, ids, ref crossed, surface, hit.Surface, surface.Thickness);
             }
             else
             {
@@ -136,7 +171,7 @@ public sealed class Propagation
 
         // A source inside a solid leaves the last entry open, which runs to the source.
         if (entry.Open)
-            Charge(walls, ref key, ref crossed, Surfaces.Get(entry.Surface), entry.Surface, MathF.Max(0f, length - entry.Distance));
+            Charge(walls, ref key, ids, ref crossed, Surfaces.Get(entry.Surface), entry.Surface, MathF.Max(0f, length - entry.Distance));
 
         var spreading = 1f / MathF.Max(length, MathF.Max(1f, source.Radius));
         var air = Air.Attenuation(length);
@@ -148,13 +183,81 @@ public sealed class Propagation
         set.Clear(default, Math.Clamp(1f - walls[4], 0f, 1f));
         set.Add(new AcousticPath(key.ToHashCode(), kind, length, length / Air.SpeedOfSound,
             new BandValues(gain), direction, 0));
+        if (crossed > 0) Diffract(world, listener, source, set, length, ids);
     }
 
-    private void Charge(float[] walls, ref HashCode key, ref int crossed, in AcousticSurface surface, int id, float thickness)
+    // The way round what the straight line crosses, added beside the one through it.
+    private void Diffract(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set,
+        float straight, List<int> ids)
+    {
+        var field = Field ?? (world as FieldCaster)?.Field;
+        var vertices = field is null
+            ? EdgeSearch.Edge(world, listener.Position, source.Position, _clearance)
+            : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell);
+        if (vertices is null || vertices.Count < 3) return;
+
+        var total = 0f;
+        for (var i = 1; i < vertices.Count; i++) total += Vector3.Distance(vertices[i - 1], vertices[i]);
+
+        // Bent round the edges, the sound is held back by the Fresnel number of the detour, which
+        // is the extra length over the straight line the path would have gone by.
+        var detour = Math.Max(0.0, total - straight);
+        var spreading = 1f / MathF.Max(straight, MathF.Max(1f, source.Radius));
+        var air = Air.Attenuation(total);
+        var gain = new float[BandValues.Count];
+        for (var band = 0; band < gain.Length; band++)
+        {
+            var fresnel = 2.0 * detour * BandValues.Frequencies[band] / Air.SpeedOfSound;
+            gain[band] = spreading * air[band] * (float)Math.Pow(10.0, -Diffraction.Loss(fresnel) / 20.0);
+        }
+
+        // The vertices are named by the surfaces they bend round, which stay the same as the
+        // listener moves, where the length does not.
+        var key = new HashCode();
+        key.Add(PathKind.Diffracted);
+        if (field is null)
+        {
+            foreach (var id in ids) key.Add(id);
+        }
+        else
+        {
+            // A path that hugs two corners of one wall is the one that bends round the wall's
+            // middle, so a surface that follows itself is named once.
+            var last = int.MinValue;
+            for (var i = 1; i < vertices.Count - 1; i++)
+            {
+                var id = SurfaceAt(world, field, vertices[i]);
+                if (id != last) key.Add(id);
+                last = id;
+            }
+        }
+
+        var toFirst = vertices[1] - vertices[0];
+        var arrival = toFirst.LengthSquared() > 0f ? Vector3.Normalize(toFirst) : listener.Forward;
+        set.Add(new AcousticPath(key.ToHashCode(), PathKind.Diffracted, total, total / Air.SpeedOfSound,
+            new BandValues(gain), arrival, 0));
+    }
+
+    // The surface nearest a point, found by casting down the field's gradient, or minus one where
+    // there is none within reach.
+    private int SurfaceAt(IAcousticWorld world, IAcousticField field, Vector3 point)
+    {
+        var e = 0.01f;
+        var gradient = new Vector3(
+            field.Distance(point + new Vector3(e, 0, 0)) - field.Distance(point - new Vector3(e, 0, 0)),
+            field.Distance(point + new Vector3(0, e, 0)) - field.Distance(point - new Vector3(0, e, 0)),
+            field.Distance(point + new Vector3(0, 0, e)) - field.Distance(point - new Vector3(0, 0, e)));
+        if (gradient.LengthSquared() <= 0f) return -1;
+        var reach = MathF.Max(field.Distance(point), 0f) + 4f * _clearance;
+        return world.Cast(point, -Vector3.Normalize(gradient), reach, out var hit) ? hit.Surface : -1;
+    }
+
+    private void Charge(float[] walls, ref HashCode key, List<int> ids, ref int crossed, in AcousticSurface surface, int id, float thickness)
     {
         var factor = surface.Transmission(thickness);
         for (var band = 0; band < walls.Length; band++) walls[band] *= factor[band];
         key.Add(id);
+        ids.Add(id);
         crossed++;
     }
 }

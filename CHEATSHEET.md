@@ -66,6 +66,7 @@ BandValues Attenuation(float distance);                  // The amplitude factor
 
 class FieldCaster                                        // An IAcousticWorld made of an IAcousticField by sphere tracing, for a host that has a field of distances and no ray call
 FieldCaster(IAcousticField field, Func<Vector3, int> surfaceAt);  // A caster over a field
+IAcousticField Field { get; }                            // The field this caster traces, which the bending round an edge reads for free cells
 float Tolerance { get; set; }                            // How near a surface in meters a point is taken to lie on it, above zero
 int MaxSteps { get; set; }                               // The most steps a ray takes before it is taken to have missed
 bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit);  // The first surface along a ray, or false where it meets none within the distance
@@ -76,6 +77,9 @@ AcousticSurfaces Surfaces { get; }                       // What each surface id
 Air Air { get; set; }                                    // The air, which a host replaces as its weather changes
 Room Room { get; }                                       // The room the listener is in, empty until the room is traced
 float Skin { get; set; }                                 // How far in meters a ray restarts past a surface it has crossed, above zero
+IAcousticField? Field { get; set; }                      // The host's field of signed distances, which the path round an edge reads for free cells, or nothing where the host has none
+float Clearance { get; set; }                            // How far in meters from a surface the vertices of a diffracted path lie, above zero
+float CellSize { get; set; }                             // The smallest cell in meters of the grid searched for a path round an edge, above zero, which grows where the grid would hold too many cells
 PathSet? Find(int sourceId);                             // The paths of a source from the last update, or none where it was not in it
 void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of every source
 
@@ -94,6 +98,9 @@ float Volume { get; init; }                              // The volume of the ro
 float SurfaceArea { get; init; }                         // The area of its surfaces in square meters
 float MeanFreePath { get; init; }                        // The mean distance in meters between two bounces
 float Openness { get; init; }                            // The share of rays that never met a surface, 0 enclosed to 1 open
+
+class Diffraction                                        // What an edge takes from a sound that bends round it, by the Fresnel number of the detour
+double Loss(double fresnelNumber);                       // The decibels an edge holds back at a Fresnel number
 
 record struct AcousticPath                               // One way a sound reaches the listener, with when it arrives, how loud by band and from where
 AcousticPath(int Key, PathKind Kind, float Length, float Delay, BandValues Gain, Vector3 Arrival, int Order);

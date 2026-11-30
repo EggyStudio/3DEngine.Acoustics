@@ -19,7 +19,8 @@ lands.
 | `AcousticSurface` and `AcousticSurfaces` | What each surface id does to sound, a wall's loss by band at the thickness it was measured at and scaled by 6 dB for a doubling, or by the mass law from its density where there is no measurement |
 | `Air` | The speed of sound and the absorption by octave band of ISO 9613-1 at a temperature, humidity and pressure, held to a printed table in the tests |
 | `FieldCaster` | A field of distances sphere traced into a world that answers a ray |
-| `Propagation` | `Update`, which gives each source a `PathSet` with its direct path, or its transmitted path where walls lie between, and the room's `Room` |
+| `Propagation` | `Update`, which gives each source a `PathSet` with its direct path, or its transmitted path where walls lie between and a diffracted path round them, and the room's `Room` |
+| `Diffraction` | The decibels an edge holds back at a Fresnel number, the Kirchhoff half-plane integral worked in code |
 | `PathSet`, `AcousticPath`, `PathKind` and `Room` | What comes back, each path's length, delay, gain by band, direction of arrival and a key that is the same across updates, the occlusion of the direct line, and the tail of the room |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a

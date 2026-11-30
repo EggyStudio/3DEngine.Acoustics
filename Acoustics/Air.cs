@@ -34,11 +34,16 @@ public sealed class Air
     public Air(float temperature = 20f, float humidity = 50f, float pressure = 101.325f)
     {
         if (!(temperature > -50f && temperature < 60f))
-            throw new ArgumentOutOfRangeException(nameof(temperature), temperature, "The temperature must lie between -50 and 60 degrees.");
+            throw new ArgumentOutOfRangeException(
+                nameof(temperature), temperature,
+                "The temperature must lie between -50 and 60 degrees.");
         if (!(humidity > 0f && humidity <= 100f))
-            throw new ArgumentOutOfRangeException(nameof(humidity), humidity, "The humidity must lie above 0 and at most 100 percent.");
+            throw new ArgumentOutOfRangeException(
+                nameof(humidity), humidity,
+                "The humidity must lie above 0 and at most 100 percent.");
         if (!(pressure > 0f && float.IsFinite(pressure)))
-            throw new ArgumentOutOfRangeException(nameof(pressure), pressure, "The pressure must be above 0 kilopascals.");
+            throw new ArgumentOutOfRangeException(
+                nameof(pressure), pressure, "The pressure must be above 0 kilopascals.");
 
         Temperature = temperature;
         Humidity = humidity;

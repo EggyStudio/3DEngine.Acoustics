@@ -225,8 +225,9 @@ corners, and keeps the corners as the path's vertices, each offset from its surf
 clearance. Its length gives the delay, its last vertex gives the direction the sound arrives from,
 so a source round a corner is heard at the corner, and its path difference `delta`, the length taken
 less the straight distance, gives the loss for each band from the Fresnel number `N = 2 delta f / c`
-by Maekawa's `5 + 20 log10(sqrt(2 pi N) / tanh sqrt(2 pi N))` dB for `N` above -0.2, and none below.
-A bend of several edges is charged by its total path difference, which over-charges a little. With
+by the Kirchhoff half-plane integral worked in code, 6.02 dB at `N = 0`, and none below `N = -0.5`.
+Kurze and Anderson's `5 + 20 log10(sqrt(2 pi N) / tanh sqrt(2 pi N))` dB, which was given here to
+Maekawa, is the closed form about 3 dB under it, and is the test's second check. A bend of several edges is charged by its total path difference, which over-charges a little. With
 no field the module finds the vertices by casting from the source and the listener to the corners of
 the surfaces its rays met, which finds one edge and not a path round several.
 
@@ -445,4 +446,43 @@ validated and read by item 7's ticks. A surface the table lacks is a `KeyNotFoun
 the id.
 
 **Item 5 corrects an attribution.** The design Reply gave the edge loss to Maekawa, where the
-formula it uses is Kurze and Anderson's, and the commit that adds diffraction corrects the text.
+closed form it named is Kurze and Anderson's, and the commit that adds diffraction corrects the
+text. The module's loss is the Kirchhoff half-plane integral, and the formula is the second
+check on it.
+
+**Item 5, the diffracted path.** Where the straight line crosses a wall, a `Diffracted` path is
+added beside the `Transmitted` one. Through a field, `Propagation.Field` or the field of a
+`FieldCaster`, a grid over the two ends padded by the larger of 2 m and half the reach is searched
+by A* over 26 neighbors for cells whose center and edge midpoints are at least `Clearance` (0.05 m)
+from a surface, with a cell of `CellSize` (0.25 m) or a fortieth of the longest side, capped at
+60,000 expansions. The path is pulled taut by rays, each vertex is slid along the surface it bends
+round, then moved by steps from 0.2 m down to a millimeter, and a vertex is dropped where its
+neighbors see past it with half the clearance kept. With no field a one-edge search by rays finds
+the edge nearest the line, and charges a box one vertex, so its length is over by what the box
+adds, which the test bounds at 0.1 m for a slab. The gain is the spreading of the straight
+distance, the air over the whole length, and the loss at the Fresnel number of each band. The
+sound arrives from the first vertex from the listener. The key names the surface each vertex bends
+round and no vertex count, so it holds as the listener moves, and a surface that follows itself is
+named once.
+
+The integral is held to 1 dB of the test's own Simpson integration of the Fresnel integrals with
+200,000 intervals, for `N` from -0.2 to 10 in steps of 0.05. The closed form is held to between 2
+and 3.5 dB under it for `N` from 0.01 to 10, and to between 2.8 and 3.5 from 0.05. The figures
+below come from that integration, and the closed form of the table is Kurze and Anderson's.
+
+| N | integral dB | closed form dB | difference |
+|---|---|---|---|
+| 0.01 | 7.25 | 5.18 | 2.07 |
+| 0.05 | 8.73 | 5.85 | 2.88 |
+| 0.1 | 9.81 | 6.59 | 3.22 |
+| 0.2 | 11.27 | 7.84 | 3.42 |
+| 0.5 | 13.86 | 10.47 | 3.39 |
+| 1 | 16.32 | 13.10 | 3.23 |
+| 2 | 19.09 | 16.01 | 3.08 |
+| 5 | 22.97 | 19.97 | 3.00 |
+| 10 | 25.97 | 22.98 | 2.99 |
+
+Two things in the tests are looser than the first plan. The slab's length is held to 0.05 m of the
+two-corner path, since a taut path of one vertex over the middle keeping half the clearance from
+the corners is 0.02 m longer. The loss is continuous to a step of 0.5 dB over a grid of 0.001,
+since the integral's own slope near `N = 0` is steep.

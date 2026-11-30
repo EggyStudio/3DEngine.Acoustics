@@ -115,3 +115,21 @@ internal sealed class BoxField(Vector3 min, Vector3 max) : IAcousticField
         return Vector3.Max(q, Vector3.Zero).Length() + MathF.Min(MathF.Max(q.X, MathF.Max(q.Y, q.Z)), 0f);
     }
 }
+
+/// <summary>Several boxes as one field, the nearest of them, each with the surface id it
+/// carries.</summary>
+internal sealed class UnionField : IAcousticField
+{
+    private readonly List<(BoxField Box, int Surface)> _boxes = [];
+
+    public UnionField Add(Vector3 min, Vector3 max, int surface)
+    {
+        _boxes.Add((new BoxField(min, max), surface));
+        return this;
+    }
+
+    public float Distance(Vector3 point) => _boxes.Min(box => box.Box.Distance(point));
+
+    /// <summary>The surface of the box nearest a point.</summary>
+    public int SurfaceAt(Vector3 point) => _boxes.MinBy(box => box.Box.Distance(point)).Surface;
+}

@@ -36,6 +36,10 @@ public sealed class FieldCaster : IAcousticWorld
         _surfaceAt = surfaceAt ?? throw new ArgumentNullException(nameof(surfaceAt));
     }
 
+    /// <summary>The field this caster traces, which the bending round an edge reads for free
+    /// cells.</summary>
+    public IAcousticField Field => _field;
+
     /// <summary>How near a surface in meters a point is taken to lie on it, above zero.</summary>
     public float Tolerance
     {
