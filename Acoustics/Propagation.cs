@@ -59,6 +59,7 @@ public sealed class Propagation
     private FieldCaster? _caster;
     private long _frame;
     private long _ticks;
+    private FreeCells? _free;
     private int _epoch;
     private int _signature;
 
@@ -295,6 +296,7 @@ public sealed class Propagation
             fan = _counter.Count;
 
             _ticks++;
+            _free = null;
             _counter.Count = 0;
             if (_roomRays <= 0)
             {
@@ -597,12 +599,20 @@ public sealed class Propagation
         return kept;
     }
 
+    // What the field says of its free cells, read once a tick for every source's search, since
+    // whether a cell is free is a property of the world and the world is retraced on a tick.
+    private FreeCells Cells(IAcousticField field) =>
+        _free is { } known && known.Serves(field, _clearance, _cell)
+            ? known
+            : _free = new FreeCells(field, _clearance, _cell);
+
     private (AcousticPath? Path, float[]? Kept) Diffract(IAcousticWorld world, IAcousticField? field,
         in Listener listener, in SoundSource source, float straight, List<int> ids)
     {
         var vertices = field is null
             ? EdgeSearch.Edge(world, listener.Position, source.Position, _clearance)
-            : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell);
+            : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell,
+                Cells(field));
         if (vertices is null || vertices.Count < 3) return (null, null);
 
         var total = 0f;

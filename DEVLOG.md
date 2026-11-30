@@ -15,6 +15,16 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `af8884e` The tightening keeps the vertex it adds where it was lifted while its neighbors are
+  polished, which lifts two grazed corners together.
+- `2a8d658` The polish moves two neighboring vertices together, so a pair at an edge comes down the
+  edge to the taut path.
+- `d68493c` The polish of a vertex steps along its two legs as well as in the compass directions and
+  the release repeats its sweeps until none drops a vertex, which brings a vertex left a quarter
+  meter from a surface in to the surface that holds it.
+- `74f24c2` The path finder passes over a polish step that cannot shorten the legs before casting a
+  ray and remembers the legs the tightening has tried, so the paths are the same and cost fewer
+  rays. Claude-Session: https://claude.ai/code/session_01MawZooZHc7GhfLTbqXcryT
 - `6d6642b` An end shut in by walls gives no path at once, found by flooding the two ends over the
   cells the search steps between, and a path round an edge is kept while the source and the listener
   together move less than a cell.

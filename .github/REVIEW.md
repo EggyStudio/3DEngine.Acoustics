@@ -186,15 +186,30 @@ part at a time, the way a sound travels first.
     one step. Against d68493c no place is longer, 90 wall places and 15 slab places are shorter by
     over 0.05 m, the farthest vertex 0.150, 0.134 and 0.105 against a bound of 0.2, the walls
     casting 4,213 rays a place against 3,854, the walk flipping no key. The lattice then lengthened
-    30 slab places by 0.05 m, which is not the lattice's: two legs each graze a top corner at the edge
-    of the penalty zone with a vertex hovering 0.12 m above the slab, and the tightening that adds a
-    vertex at a graze polished the added one back along the leg toward the other corner, so the
-    trial came out 0.002 shorter against a margin of 0.001 and was dropped. The added vertex now
-    stays where it was lifted while its neighbors are polished. Against 2a8d658 on the old lattice
-    no place is longer by over 0.05 m, the slab's worst reading +0.049, the walls' +0.028 and the
-    box's +0.006, the mean change +0.003, +0.010 and +0.003 m, so the paths are a little longer on
-    the whole and none by a clearance; the farthest vertex reads 0.119, 0.132 and 0.074, and the
-    walls cast 3,497 rays a place against 4,213, the walk flipping no key.
+    30 slab places by 0.05 m, which is not the lattice's: two legs each graze a top corner at the
+    edge of the penalty zone with a vertex hovering 0.12 m above the slab, and the tightening that
+    adds a vertex at a graze polished the added one back along the leg toward the other corner, so
+    the trial came out 0.002 shorter against a margin of 0.001 and was dropped. The added vertex
+    stays where it was lifted while its neighbors are polished, from af8884e on. Against 2a8d658
+    on the old lattice no place is longer by over 0.05 m, the slab's worst reading +0.049, the
+    walls' +0.028 and the box's +0.006, the mean change +0.003, +0.010 and +0.003 m, so the paths
+    are a little longer on the whole and none by a clearance; the farthest vertex reads 0.119,
+    0.132 and 0.074, and the walls cast 3,497 rays a place against 4,213, the walk flipping no
+    key. The third commit is the lattice, af8884e being the tightening before it. Against af8884e's
+    old lattice, over 486 box, 1,274 slab and 1,166 wall places, no slab or wall place is longer by
+    over 0.05 m, the worst reading +0.012 and +0.028 m, the mean change +0.0004 and +0.0005 m, and
+    every place the old one gave none for gives a path, 6 slab and 2 wall. On the box 5 places are
+    shorter by over 0.05 m and 2 are longer, 0.066 m each, the places (4, 1, -1.5) and (4, -1.5, 1),
+    a fault listed with its cause: the coarse path over the lattice's cells takes the horizontal
+    edge of the box where the old one took the vertical edge, two routes within 0.07 m of each
+    other, and the polish keeps the edge it is given since moving to the other is a change of route
+    and no step of a vertex. The farthest vertex reads 0.150, 0.145 and 0.069 on the walls, slab and
+    box against a bound of 0.2, and the walk of a source along each axis of each scene flips no key,
+    its length changing by no more than 0.25 m a step. The walls cast 4,006 rays a place, the slab
+    1,224 and the box 828, against 3,497, 1,300 and 828. A test holds that a store shared among the
+    places reads the field less than half as often as a search that has none, with the same paths.
+    The ms a place were taken under a load that moved the closed room's from 6.0 to 18.8 between
+    runs, so they are not given.
 
 ## Verdicts
 

@@ -47,9 +47,11 @@ internal static class EdgeSearch
     /// or nothing where no path is found.
     /// </summary>
     internal static List<Vector3>? Taut(IAcousticWorld world, IAcousticField field, Vector3 from,
-        Vector3 to, float clearance, float cell)
+        Vector3 to, float clearance, float cell, FreeCells? cells = null)
     {
-        var coarse = Coarse(field, from, to, clearance, cell);
+        if (cells is null || !cells.Serves(field, clearance, cell))
+            cells = new FreeCells(field, clearance, cell);
+        var coarse = Coarse(cells, field, from, to, clearance);
         if (coarse is null) return null;
 
         var path = Refine(world, field, Pull(world, coarse), clearance);
@@ -177,10 +179,10 @@ internal static class EdgeSearch
     // shortest way across, A* over the neighbors of a cell in 26 directions. A search that has not
     // reached the goal after a few cells is checked for an end shut in by walls, which no search
     // would get out of.
-    private static List<Vector3>? Coarse(IAcousticField field, Vector3 from, Vector3 to,
-        float clearance, float cell)
+    private static List<Vector3>? Coarse(FreeCells cells, IAcousticField field, Vector3 from,
+        Vector3 to, float clearance)
     {
-        var grid = new Grid(field, from, to, clearance, cell);
+        var grid = new Grid(cells, field, from, to, clearance);
         var found = grid.Search(ProbeExpansions);
         if (found is null)
         {
@@ -191,61 +193,84 @@ internal static class EdgeSearch
         return found == true ? grid.Collect(from, to) : null;
     }
 
-    // The grid of cells over a field between two points, with the search across it. The distance of
-    // a cell center is read once, since each cell is a neighbor of twenty-six.
+    // The window of a lattice over a field between two points, with the search across it. The
+    // distance of a cell center and whether each step from a cell is open are read from the store
+    // the searches of a tick share, and so are read from the field once for all of them.
     private sealed class Grid
     {
         private static readonly (int X, int Y, int Z)[] Offsets = Neighbors();
 
+        private readonly FreeCells _cells;
         private readonly IAcousticField _field;
         private readonly float _clearance;
-        private readonly Vector3 _low;
+        private readonly int _rung;
         private readonly float _size;
+        private readonly int _lx;
+        private readonly int _ly;
+        private readonly int _lz;
         private readonly int _nx;
         private readonly int _ny;
         private readonly int _nz;
+        private readonly int _kx;
+        private readonly int _ky;
+        private readonly int _kz;
+        private readonly int _mx;
+        private readonly int _my;
+        private readonly FreeCells.Chunk?[] _table;
         private readonly int _start;
         private readonly int _goal;
         private readonly Vector3 _goalCenter;
-        private readonly sbyte[] _free;
-        private readonly float[] _far;
         private readonly float[] _cost;
         private readonly int[] _parent;
         private readonly PriorityQueue<int, float> _open = new();
         private int _expanded;
 
-        public Grid(IAcousticField field, Vector3 from, Vector3 to, float clearance, float cell)
+        public Grid(FreeCells cells, IAcousticField field, Vector3 from, Vector3 to,
+            float clearance)
         {
+            _cells = cells;
             _field = field;
             _clearance = clearance;
             var reach = (to - from).Length();
             var pad = new Vector3(MathF.Max(2f, 0.5f * reach));
-            _low = Vector3.Min(from, to) - pad;
-            var extent = Vector3.Max(from, to) + pad - _low;
+            var low = Vector3.Min(from, to) - pad;
+            var high = Vector3.Max(from, to) + pad;
+            var extent = high - low;
             var longest = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
-            _size = MathF.Max(cell, longest / MaxCellsAlong);
-            _nx = (int)MathF.Ceiling(extent.X / _size);
-            _ny = (int)MathF.Ceiling(extent.Y / _size);
-            _nz = (int)MathF.Ceiling(extent.Z / _size);
+            _rung = cells.Rung(longest / MaxCellsAlong);
+            _size = cells.Size(_rung);
+
+            // The window is the cells of the lattice that cover the box, whose chunks are looked up
+            // in the store when first met.
+            _lx = (int)MathF.Floor(low.X / _size);
+            _ly = (int)MathF.Floor(low.Y / _size);
+            _lz = (int)MathF.Floor(low.Z / _size);
+            _nx = Math.Max(1, (int)MathF.Ceiling(high.X / _size) - _lx);
+            _ny = Math.Max(1, (int)MathF.Ceiling(high.Y / _size) - _ly);
+            _nz = Math.Max(1, (int)MathF.Ceiling(high.Z / _size) - _lz);
+            _kx = _lx >> FreeCells.Shift;
+            _ky = _ly >> FreeCells.Shift;
+            _kz = _lz >> FreeCells.Shift;
+            _mx = ((_lx + _nx - 1) >> FreeCells.Shift) - _kx + 1;
+            _my = ((_ly + _ny - 1) >> FreeCells.Shift) - _ky + 1;
+            var mz = ((_lz + _nz - 1) >> FreeCells.Shift) - _kz + 1;
+            _table = new FreeCells.Chunk?[_mx * _my * mz];
 
             _start = Locate(from);
             _goal = Locate(to);
             var count = _nx * _ny * _nz;
-            _free = new sbyte[count];
             _cost = new float[count];
-            _far = new float[count];
             _parent = new int[count];
             Array.Fill(_cost, float.PositiveInfinity);
-            Array.Fill(_far, float.NaN);
 
-            _free[_start] = _free[_goal] = 1;
             _cost[_start] = 0f;
             _parent[_start] = -1;
             _goalCenter = Center(_goal);
             _open.Enqueue(_start, (_goalCenter - Center(_start)).Length());
         }
 
-        // The offsets of the twenty-six neighbors, in the order the search tries them.
+        // The offsets of the twenty-six neighbors, in the order the search tries them. The offset
+        // at an index and the one at twenty-five less than it are opposite.
         private static (int, int, int)[] Neighbors()
         {
             var offsets = new List<(int, int, int)>();
@@ -257,14 +282,14 @@ internal static class EdgeSearch
         }
 
         private int Locate(Vector3 point) =>
-            (Math.Clamp((int)((point.Z - _low.Z) / _size), 0, _nz - 1) * _ny
-                + Math.Clamp((int)((point.Y - _low.Y) / _size), 0, _ny - 1)) * _nx
-            + Math.Clamp((int)((point.X - _low.X) / _size), 0, _nx - 1);
+            (Math.Clamp((int)MathF.Floor(point.Z / _size) - _lz, 0, _nz - 1) * _ny
+                + Math.Clamp((int)MathF.Floor(point.Y / _size) - _ly, 0, _ny - 1)) * _nx
+            + Math.Clamp((int)MathF.Floor(point.X / _size) - _lx, 0, _nx - 1);
 
-        private Vector3 Center(int index) => _low + new Vector3(index % _nx + 0.5f,
-            index / _nx % _ny + 0.5f, index / (_nx * _ny) + 0.5f) * _size;
+        private Vector3 Center(int index) => new Vector3(_lx + index % _nx + 0.5f,
+            _ly + index / _nx % _ny + 0.5f, _lz + index / (_nx * _ny) + 0.5f) * _size;
 
-        // The cell the offset leads to from another, or minus one past the grid's edge.
+        // The cell the offset leads to from another, or minus one past the window's edge.
         private int Next(int index, (int X, int Y, int Z) offset)
         {
             int x = index % _nx + offset.X, y = index / _nx % _ny + offset.Y;
@@ -273,27 +298,57 @@ internal static class EdgeSearch
             return (z * _ny + y) * _nx + x;
         }
 
+        // The chunk a cell is in, and the cell's place in it.
+        private FreeCells.Chunk Chunk(int index, out int local)
+        {
+            int x = _lx + index % _nx, y = _ly + index / _nx % _ny, z = _lz + index / (_nx * _ny);
+            var at = (((z >> FreeCells.Shift) - _kz) * _my + (y >> FreeCells.Shift) - _ky) * _mx
+                + (x >> FreeCells.Shift) - _kx;
+            local = (((z & (FreeCells.Side - 1)) * FreeCells.Side) + (y & (FreeCells.Side - 1)))
+                * FreeCells.Side + (x & (FreeCells.Side - 1));
+            return _table[at] ??= _cells.At(_rung, x >> FreeCells.Shift, y >> FreeCells.Shift,
+                z >> FreeCells.Shift);
+        }
+
         private float Far(int index, Vector3 center)
         {
-            if (float.IsNaN(_far[index])) _far[index] = _field.Distance(center);
-            return _far[index];
+            var chunk = Chunk(index, out var local);
+            if (float.IsNaN(chunk.Far[local]))
+            {
+                chunk.Far[local] = _field.Distance(center);
+            }
+
+            return chunk.Far[local];
         }
 
-        private bool Free(int index, Vector3 center)
+        // The start and the goal are free whatever their centers say, since the points they hold
+        // are the path's own ends.
+        private bool Free(int index, Vector3 center) =>
+            index == _start || index == _goal || Far(index, center) >= _clearance;
+
+        // Whether a path may step from one cell to the next, whose center is free, by the offset at
+        // an index of the neighbors. A wall thinner than a cell could lie anywhere between two free
+        // centers, so the whole step is traced unless the two ends are far enough from a surface
+        // for no wall to fit between them. A step is known from the cell it leaves and the
+        // offset, so it is traced once for every search of the tick, but not a step into the goal,
+        // which keeps no clearance and so is the goal's own.
+        private bool Step(int from, Vector3 here, int to, Vector3 there, int offset)
         {
-            if (_free[index] == 0) _free[index] = (sbyte)(Far(index, center) >= _clearance ? 1 : 2);
-            return _free[index] == 1;
+            if (to == _goal) return Trace(from, here, to, there, 0f);
+            var chunk = Chunk(from, out var local);
+            var known = chunk.Open[local * FreeCells.Steps + offset];
+            if (known != 0) return known == 1;
+            var open = Trace(from, here, to, there, 0.5f * _clearance);
+            chunk.Open[local * FreeCells.Steps + offset] = (sbyte)(open ? 1 : 2);
+            return open;
         }
 
-        // Whether a path may step from one cell to the next, whose center is free. A wall thinner
-        // than a cell could lie anywhere between two free centers, so the whole step is traced
-        // unless the two ends are far enough from a surface for no wall to fit between them.
-        private bool Step(int from, Vector3 here, int to, Vector3 there)
+        private bool Trace(int from, Vector3 here, int to, Vector3 there, float kept)
         {
-            var kept = to == _goal ? 0f : 0.5f * _clearance;
             var step = (there - here).Length();
             var between = (Far(from, here) + Far(to, there) - step) * 0.5f;
-            return between > kept || Open(_field, here, there, kept);
+            if (between > kept) return true;
+            return Open(_field, here, there, kept);
         }
 
         // Spends up to the expansions in all of the search, and says whether the goal was reached,
@@ -305,12 +360,12 @@ internal static class EdgeSearch
                 if (!_open.TryDequeue(out var current, out _)) return false;
                 if (current == _goal) return true;
                 var here = Center(current);
-                foreach (var offset in Offsets)
+                for (var k = 0; k < Offsets.Length; k++)
                 {
-                    var index = Next(current, offset);
+                    var index = Next(current, Offsets[k]);
                     if (index < 0) continue;
                     var there = Center(index);
-                    if (!Free(index, there) || !Step(current, here, index, there)) continue;
+                    if (!Free(index, there) || !Step(current, here, index, there, k)) continue;
                     var through = _cost[current] + (there - here).Length();
                     if (through >= _cost[index]) continue;
                     _cost[index] = through;
@@ -333,8 +388,8 @@ internal static class EdgeSearch
             if (_start == _goal) return false;
             var ahead = new Queue<int>([_start]);
             var behind = new Queue<int>([_goal]);
-            var seenAhead = new bool[_free.Length];
-            var seenBehind = new bool[_free.Length];
+            var seenAhead = new bool[_cost.Length];
+            var seenBehind = new bool[_cost.Length];
             seenAhead[_start] = seenBehind[_goal] = true;
             for (var cells = 0; cells < MaxFlood; cells++)
             {
@@ -343,14 +398,15 @@ internal static class EdgeSearch
                 var (queue, seen, other) = forward ? (ahead, seenAhead, seenBehind) : (behind, seenBehind, seenAhead);
                 var current = queue.Dequeue();
                 var here = Center(current);
-                foreach (var offset in Offsets)
+                for (var k = 0; k < Offsets.Length; k++)
                 {
-                    var index = Next(current, offset);
+                    var index = Next(current, Offsets[k]);
                     if (index < 0 || seen[index]) continue;
                     var there = Center(index);
-                    // A cell that reaches the goal is found by the step it takes, not the one back.
-                    if (!Free(index, there) || !(forward ? Step(current, here, index, there)
-                        : Step(index, there, current, here))) continue;
+                    // A cell that reaches the goal is found by the step it takes, not the one back,
+                    // which is the step by the opposite offset.
+                    if (!Free(index, there) || !(forward ? Step(current, here, index, there, k)
+                        : Step(index, there, current, here, Offsets.Length - 1 - k))) continue;
                     if (other[index]) return false;
                     seen[index] = true;
                     queue.Enqueue(index);

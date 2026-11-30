@@ -384,6 +384,37 @@ public sealed class DiffractionTests
     }
 
     [Fact]
+    public void The_Cells_One_Search_Read_Are_Shared_With_The_Next_And_Give_The_Same_Paths()
+    {
+        // The store is anchored to the world and not to a source, so a search that finds a cell
+        // already read takes it as it was, and the path is the one a search with no store gives.
+        // What is saved is the field's reads, which the second source and the places after it
+        // find mostly made.
+        var walls = new UnionField()
+            .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
+            .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2);
+        var world = new FieldCaster(walls, walls.SurfaceAt);
+        var cold = new CountingField(walls);
+        var warm = new CountingField(walls);
+        var store = new FreeCells(warm, Clearance, 0.25f);
+        var from = new Vector3(-3f, 0f, 0f);
+        var places = 0;
+        for (var z = -3f; z <= 3f; z += 1f)
+        for (var y = -1f; y <= 3f; y += 1f)
+        {
+            var to = new Vector3(1.5f, y, z);
+            if (EdgeSearch.Clear(world, from, to)) continue;
+            places++;
+            var alone = EdgeSearch.Taut(world, cold, from, to, Clearance, 0.25f);
+            var shared = EdgeSearch.Taut(world, warm, from, to, Clearance, 0.25f, store);
+            Assert.Equal(alone, shared);
+        }
+
+        Assert.True(places > 20);
+        Assert.True(warm.Reads * 2 < cold.Reads, $"{warm.Reads} reads shared and {cold.Reads} alone");
+    }
+
+    [Fact]
     public void A_Path_Whose_Leg_The_World_Blocks_Is_Not_Returned()
     {
         // The field shows nothing where the world has a wall, as a host whose two disagree would,
