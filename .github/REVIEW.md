@@ -180,7 +180,21 @@ part at a time, the way a sound travels first.
     free vertex passed once; the farthest vertex reads 0.150, 0.121 and 0.105 on the walls, slab and
     box against 0.150, 0.150 and 0.187, no bound relaxed. The lattice is measured on top of it by
     the length rule, a path shorter or equal within a clearance and any longer one a fault listed
-    with its cause.
+    with its cause. Then 2a8d658, found by tracing the places the lattice made longer, a fault in
+    the old lattice as well, two vertices 0.1 m apart at an edge sitting high where no single step
+    pays, the polish stopping 0.9 m above the taut path; the polish moves two neighbors together by
+    one step. Against d68493c no place is longer, 90 wall places and 15 slab places are shorter by
+    over 0.05 m, the farthest vertex 0.150, 0.134 and 0.105 against a bound of 0.2, the walls
+    casting 4,213 rays a place against 3,854, the walk flipping no key. The lattice then lengthened
+    30 slab places by 0.05 m, which is not the lattice's: two legs each graze a top corner at the edge
+    of the penalty zone with a vertex hovering 0.12 m above the slab, and the tightening that adds a
+    vertex at a graze polished the added one back along the leg toward the other corner, so the
+    trial came out 0.002 shorter against a margin of 0.001 and was dropped. The added vertex now
+    stays where it was lifted while its neighbors are polished. Against 2a8d658 on the old lattice
+    no place is longer by over 0.05 m, the slab's worst reading +0.049, the walls' +0.028 and the
+    box's +0.006, the mean change +0.003, +0.010 and +0.003 m, so the paths are a little longer on
+    the whole and none by a clearance; the farthest vertex reads 0.119, 0.132 and 0.074, and the
+    walls cast 3,497 rays a place against 4,213, the walk flipping no key.
 
 ## Verdicts
 

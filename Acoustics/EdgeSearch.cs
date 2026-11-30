@@ -421,7 +421,9 @@ internal static class EdgeSearch
     // Adds a vertex where a leg grazes a surface, lifted off it to the clearance, and keeps it
     // where the path polished about it comes out shorter. The pull drops vertices and never adds
     // one, so a single vertex left between two edges, whose legs each pass one, is split into the
-    // two that hold the path taut.
+    // two that hold the path taut. The vertex added stays where it was lifted while its neighbors
+    // are polished, since polished with them it slides back along the leg toward the other corner,
+    // whose leg still holds the path, and the trial is no shorter than the path by the margin.
     private static void Tighten(IAcousticWorld world, IAcousticField field, List<Vector3> path,
         float clearance)
     {
@@ -451,7 +453,10 @@ internal static class EdgeSearch
                 trial.Insert(leg + 1, lifted);
                 for (var turn = 0; turn < 2; turn++)
                     for (var i = Math.Max(1, leg); i <= Math.Min(leg + 2, trial.Count - 2); i++)
+                    {
+                        if (i == leg + 1) continue;
                         Polish(world, field, trial, i, clearance);
+                    }
                 if (Total(field, trial, clearance) >= Total(field, path, clearance) - 1e-3f) continue;
                 path.Clear();
                 path.AddRange(trial);

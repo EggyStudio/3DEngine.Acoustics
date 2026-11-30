@@ -356,6 +356,34 @@ public sealed class DiffractionTests
     }
 
     [Fact]
+    public void Two_Corners_A_Path_Grazes_Are_Lifted_Together()
+    {
+        // A path over the slab whose two legs each pass one top corner at the edge of the penalty
+        // zone, with a vertex between them hovering a tenth of a meter above the slab. Lifting
+        // either corner alone leaves the other leg holding the path, so no one vertex shortens it
+        // by the margin and only the pair does.
+        var (world, field) = Slab();
+        var path = new List<Vector3>
+        {
+            new(-3f, 1f, 0f), new(0.026f, 3.119f, -0.591f), new(0.149f, 2.983f, -0.620f),
+            new(1.5f, 1f, -1f),
+        };
+
+        EdgeSearch.Refine(world, field, path, Clearance);
+
+        var length = 0f;
+        for (var k = 1; k < path.Count; k++)
+        {
+            Assert.True(EdgeSearch.Clear(world, path[k - 1], path[k]));
+            length += Vector3.Distance(path[k - 1], path[k]);
+        }
+
+        // Vertices a clearance above both corners give 6.314, and a path that grazes them gives
+        // 6.356.
+        Assert.InRange(length, 0f, 6.33f);
+    }
+
+    [Fact]
     public void A_Path_Whose_Leg_The_World_Blocks_Is_Not_Returned()
     {
         // The field shows nothing where the world has a wall, as a host whose two disagree would,
