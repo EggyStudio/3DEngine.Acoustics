@@ -8,5 +8,7 @@ or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
 Commits that day
 
+- `9fb1388` The module gains its solution, its library and its xunit tests, built with warnings as
+  errors and run on Linux, Windows and macOS by the build workflow.
 - `4382528` The repository gains its documents, its ignore and attribute files and the Tools module
   as a submodule, so a contributor finds the module's rules and an engine its way of taking it.
