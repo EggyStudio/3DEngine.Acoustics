@@ -16,6 +16,11 @@
         <WarningsAsErrors>$(WarningsAsErrors);CS1591;CS1574</WarningsAsErrors>
     </PropertyGroup>
 
+    <!-- The tests read the energy balance of the room trace, which no host has a use for. -->
+    <ItemGroup>
+        <InternalsVisibleTo Include="3DEngine.Acoustics.Tests" />
+    </ItemGroup>
+
     <!-- The Materials module gives the type of a band-by-band number, so that the two modules agree
          on one (N 2.1 allows a module to take another). A clone without the submodule stops here
          with the command that fetches it. -->

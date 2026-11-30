@@ -77,7 +77,12 @@ part at a time, the way a sound travels first.
     down or two seconds, Schroeder's backward integration and the slope from 5 to 25 dB below the
     start, the mean free path, the volume and area from it, the openness, and the send per source,
     with the test against Eyring and Sabine within 10 percent a band for a small room, a hall and a
-    corridor and the energy's bound in every band.
+    corridor and the energy's bound in every band. The first commit is 90ec640 on 2026-11-30, 73
+    tests; the box's second order is 18 images and not twelve, 12 off perpendicular pairs and 6 off
+    opposite pairs, the item's count corrected by the test, which lists all 24 from the published
+    formula to 1 mm; each bounce charged by the square root of the kept share of both absorption and
+    scattering, the scattered share held for the room's send; a plane too small to take a fan ray
+    gives no echo, a stated limit.
 
 7. **The ticks and the renderer, two commits.** First the ticks, the budget of rays a frame, the
     sources taking turns by loudness and movement, a source's echoes reused within 5 cm and 2
@@ -526,3 +531,69 @@ millimeter.
 
 The fan's reach is a limit. A plane too small to take a ray of 128 gives no echo, which the test
 of a low wall on a floor shows, and a host that needs more of them raises `FanRays`.
+
+**Item 6, the room.** `RoomRays` is 0 to 8192 and defaults to 512, and 0 gives no room and no
+send. Each ray is followed to its strongest band 30 dB down, ten seconds, 5,000 bounces or a gap,
+and a bounce is thrown about the normal by the cosine law with the chance the surface's
+`Scattering` gives and is a mirror's otherwise, from a generator seeded by the ray, so a room that
+has not changed gives the same numbers. The energy in flight is added to 2.5 ms bins by band, and
+`DecayTime` is the line fitted from 5 to 25 dB below the start of Schroeder's backward sum, as ISO
+3382 reads T20, with the two crossings where fewer than three bins fall between them.
+
+**The volume and the area are not summed from the angles the rays meet the walls at.** The first
+form of the area, the sum of `r^2 / cos` over the first hits, came out far too high for the
+30 by 3 by 2 m corridor, because a few hundred grazing rays weigh too much in it. The volume is the sum of `r^3` over the first hits by the solid angle each stands for, the area
+is `4V / MFP` from the mean distance between two bounces, and both are within 0.5 percent of the
+box for the three rooms and the cathedral the test holds. The form holds for a convex room and is a
+mean for any other.
+
+**The decay of each box against Eyring**, the surfaces scattering by a half and absorbing
+0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2 and 0.3 from 63 Hz to 8 kHz, as the ratio of the traced
+time to Eyring's with the air's loss added to it, by band.
+
+| room | 63 | 125 | 250 | 500 | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|---|---|---|
+| small, 5 by 3 by 4 m | 0.957 | 0.991 | 1.008 | 1.018 | 1.024 | 1.027 | 1.032 | 1.038 |
+| hall, 30 by 10 by 20 m | 0.965 | 1.001 | 1.022 | 1.030 | 1.032 | 1.034 | 1.040 | 1.035 |
+| corridor, 30 by 3 by 2 m | 0.976 | 1.014 | 1.033 | 1.036 | 1.036 | 1.043 | 1.062 | 1.082 |
+| cathedral, 40 by 20 by 30 m, 0.04 | 0.964 | 0.971 | 0.986 | 0.997 | 1.002 | 1.004 | 1.003 | 1.000 |
+
+The Eyring times are 2.00 to 0.25 s for the small room, 8.51 to 0.71 s for the hall, 1.81 to 0.23 s
+for the corridor and 17.97 to 1.52 s for the cathedral, so the test reads a decay to 18 s. The
+fit is a little short at 63 Hz, 3 to 4 percent, because the strongest band's rays stop at 30 dB
+and the backward sum of it is cut there, which lowers the curve at 25 dB by about 1.6 dB. Specular surfaces, with no
+scattering, are up to 12 percent off in the small room, since a mirror's rays in a box fall into a
+few repeating orbits and do not fill the room, so the diffuse field Eyring assumes does not exist.
+That is the physics and not a fault of the count, and a host that needs a number near Eyring from
+a bare box gives its surfaces some scattering.
+
+**A decay that has not fallen 25 dB in the ten seconds is 20 seconds.** A band whose last 40 bins
+hold more than a 316th of its first 40 has no slope to read, and the sum cut off at the end would
+lie about it, so its `DecayTime` is the cap of 20 s. That is a room without absorption in the
+bands the air leaves above ten seconds, and a room whose time is over about 22 s. A room without
+absorption follows the air alone, 60 dB at its attenuation and the speed of sound, within 10
+percent where that is under 15 s, and the bands above 25 s are the cap, which the test holds.
+
+**The send is the room's level and does not give way to the direct sound.** `Send` in a band is
+`Level x coupling`, with the `Level` of the room
+`min(sqrt(16 pi (1 - a) / (S a)), 100) x (1 - Openness)` for the mean absorption `a` over every
+bounce, and the coupling the larger of what the walls let through and what the diffracted path
+keeps in the band. The direct gain of 1 at a meter is the free field's normalization and not a
+share of what the source emits, so the send does not depend on where the listener stands, and a
+source at the listener's side feeds the tail at the room's level, which the test holds for
+sources 0.3 m to 9 m away in the hall. The scattering reaches the send through the traced bounces,
+which take the surfaces' absorption at the rate the rays meet them and are thrown diffusely by it,
+and no second term is kept for it.
+
+**The energy test is the room's own balance.** The trace sums where the energy of every ray went,
+into the surfaces, into the air, out through a gap and still carried when the ray was stopped, and
+the four are not negative and add to one unit a ray within 0.1 percent in the three boxes and a box
+without its roof. `InternalsVisibleTo` for the tests is added to the project for it, since no host
+reads that account.
+
+**The cost** is the rays times their bounces on every `Update`, 512 rays to as many as 5,000
+bounces each, 60 to 190 ms for the four rooms above on this machine, until item 7's ticks put the
+room on a tick in sixteen and the budget a frame. The tests number 90 with the others. A source
+behind a wall of `Reduction` 40 dB feeds the tail under a fifth of what a clear source does at 1
+kHz, from the coupling, and a box of a surface with an absorption of one has only the direct path,
+no `Level` and no `Send`.

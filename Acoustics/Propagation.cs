@@ -34,6 +34,8 @@ public sealed class Propagation
     private int _fanRays = 128;
     private Vector3[] _fan = Echoes.Directions(128);
     private List<Echoes.Plane> _planes = [];
+    private int _roomRays = 512;
+    private Vector3[] _roomFan = Echoes.Directions(512);
 
     /// <summary>A propagation over a table of surfaces.</summary>
     /// <param name="surfaces">What each surface id of the host's hits does to sound.</param>
@@ -51,7 +53,8 @@ public sealed class Propagation
     /// <summary>The air, which a host replaces as its weather changes.</summary>
     public Air Air { get; set; }
 
-    /// <summary>The room the listener is in, empty until the room is traced.</summary>
+    /// <summary>The room the listener is in, empty until the room is traced, and empty where
+    /// <see cref="RoomRays"/> is zero.</summary>
     public Room Room { get; private set; }
 
     /// <summary>
@@ -131,6 +134,25 @@ public sealed class Propagation
         }
     }
 
+    /// <summary>The rays the room is read from, from 0 to 8192, where zero traces no room and
+    /// gives no tail.</summary>
+    /// <remarks>
+    /// Each ray is followed to 30 dB down or ten seconds, so the cost is the rays times the bounces
+    /// they make, and a room with little absorption costs the most.
+    /// </remarks>
+    public int RoomRays
+    {
+        get => _roomRays;
+        set
+        {
+            if (value is < 0 or > 8192)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The room is 0 to 8192 rays.");
+            if (value == _roomRays) return;
+            _roomRays = value;
+            _roomFan = Echoes.Directions(value);
+        }
+    }
+
     /// <summary>The paths of a source from the last update, or none where it was not in
     /// it.</summary>
     /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
@@ -153,6 +175,10 @@ public sealed class Propagation
 
         // One fan serves every source, since the planes are the listener's.
         _planes = _echoOrder > 0 ? Echoes.Fan(world, listener.Position, _fan) : [];
+
+        Room = _roomRays > 0
+            ? RoomTrace.Run(world, listener.Position, Surfaces, Air, _skin, _roomFan, out _)
+            : default;
 
         var present = new HashSet<int>();
         foreach (var source in sources)
@@ -224,8 +250,24 @@ public sealed class Propagation
         set.Clear(default, Math.Clamp(1f - walls[4], 0f, 1f));
         set.Add(new AcousticPath(key.ToHashCode(), kind, length, length / Air.SpeedOfSound,
             new BandValues(gain), direction, 0));
-        if (crossed > 0) Diffract(world, listener, source, set, length, ids);
+        var bent = crossed > 0 ? Diffract(world, listener, source, set, length, ids) : null;
         if (_echoOrder > 0) Reflect(world, listener, source, set);
+        Send(set, walls, bent);
+    }
+
+    // What the source feeds the room's tail. The tail is the room's level, the diffuse field's
+    // amplitude against the direct sound at a meter, kept to what reaches the room's air from the
+    // source, through the walls on the line or bent round them. The direct sound is the free
+    // field's at a meter and not a share of what the source emits, so a listener at the source
+    // still hears the tail at the room's level. The trace balances the energy the rays hold.
+    private void Send(PathSet set, float[] walls, float[]? bent)
+    {
+        var send = new float[BandValues.Count];
+        var level = Room.Level;
+        for (var band = 0; band < send.Length; band++)
+            send[band] = level[band] * MathF.Max(walls[band], bent?[band] ?? 0f);
+
+        set.SetSend(new BandValues(send));
     }
 
     // The echoes of the first and second order, added beside the direct path. A bounce keeps what
@@ -256,6 +298,9 @@ public sealed class Propagation
             for (var band = 0; band < kept.Length; band++)
                 kept[band] = spreading * air[band] * Bounce(echo.Surface1, band)
                     * (echo.Order > 1 ? Bounce(echo.Surface2, band) : 1f);
+
+            // A bounce off a surface that absorbs every band leaves nothing to hear.
+            if (kept.Max() <= 0f) continue;
             set.Add(new AcousticPath(hash, PathKind.Reflected, echo.Length, echo.Length / Air.SpeedOfSound,
                 new BandValues(kept), echo.Arrival, echo.Order));
         }
@@ -280,14 +325,16 @@ public sealed class Propagation
     }
 
     // The way round what the straight line crosses, added beside the one through it.
-    private void Diffract(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set,
+    // It returns the Fresnel share of each band that the path keeps, or nothing where there is no
+    // path.
+    private float[]? Diffract(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set,
         float straight, List<int> ids)
     {
         var field = Field ?? (world as FieldCaster)?.Field;
         var vertices = field is null
             ? EdgeSearch.Edge(world, listener.Position, source.Position, _clearance)
             : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell);
-        if (vertices is null || vertices.Count < 3) return;
+        if (vertices is null || vertices.Count < 3) return null;
 
         var total = 0f;
         for (var i = 1; i < vertices.Count; i++) total += Vector3.Distance(vertices[i - 1], vertices[i]);
@@ -298,10 +345,12 @@ public sealed class Propagation
         var spreading = 1f / MathF.Max(straight, MathF.Max(1f, source.Radius));
         var air = Air.Attenuation(total);
         var gain = new float[BandValues.Count];
+        var kept = new float[BandValues.Count];
         for (var band = 0; band < gain.Length; band++)
         {
             var fresnel = 2.0 * detour * BandValues.Frequencies[band] / Air.SpeedOfSound;
-            gain[band] = spreading * air[band] * (float)Math.Pow(10.0, -Diffraction.Loss(fresnel) / 20.0);
+            kept[band] = (float)Math.Pow(10.0, -Diffraction.Loss(fresnel) / 20.0);
+            gain[band] = spreading * air[band] * kept[band];
         }
 
         // The vertices are named by the surfaces they bend round, which stay the same as the
@@ -329,6 +378,7 @@ public sealed class Propagation
         var arrival = toFirst.LengthSquared() > 0f ? Vector3.Normalize(toFirst) : listener.Forward;
         set.Add(new AcousticPath(key.ToHashCode(), PathKind.Diffracted, total, total / Air.SpeedOfSound,
             new BandValues(gain), arrival, 0));
+        return kept;
     }
 
     // The surface nearest a point, found by casting down the field's gradient, or minus one where

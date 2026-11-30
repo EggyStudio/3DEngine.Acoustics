@@ -33,5 +33,7 @@ public sealed class PathSet
         Occlusion = occlusion;
     }
 
+    internal void SetSend(BandValues send) => Send = send;
+
     internal void Add(in AcousticPath path) => _paths.Add(path);
 }

@@ -8,6 +8,11 @@ or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
 Commits that day
 
+- `90ec640` The module finds the echoes of the first and second order that a source has off the
+  planes a fan of rays from the listener meets, each charged by the absorption and scattering of its
+  bounces.
+- `698f64b` Add the diffracted path, found through the field or by rays and charged by the Kirchhoff
+  half-plane integral.
 - `339347b` The module follows a sound from a source to a listener through the world as a direct or
   transmitted path with spreading, air and wall loss, on the shapes the design asked for and the
   Materials band values.

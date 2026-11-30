@@ -75,13 +75,14 @@ class Propagation                                        // The sound of a world
 Propagation(AcousticSurfaces surfaces, Air? air = null);  // A propagation over a table of surfaces
 AcousticSurfaces Surfaces { get; }                       // What each surface id does to sound
 Air Air { get; set; }                                    // The air, which a host replaces as its weather changes
-Room Room { get; }                                       // The room the listener is in, empty until the room is traced
+Room Room { get; }                                       // The room the listener is in, empty until the room is traced, and empty where RoomRays is zero
 float Skin { get; set; }                                 // How far in meters a ray restarts past a surface it has crossed, above zero
 IAcousticField? Field { get; set; }                      // The host's field of signed distances, which the path round an edge reads for free cells, or nothing where the host has none
 float Clearance { get; set; }                            // How far in meters from a surface the vertices of a diffracted path lie, above zero
 float CellSize { get; set; }                             // The smallest cell in meters of the grid searched for a path round an edge, above zero, which grows where the grid would hold too many cells
 int EchoOrder { get; set; }                              // The most bounces of an echo that is found, 0 to 2, where zero finds none
 int FanRays { get; set; }                                // The rays in the listener's fan, from 1 to 4096, which the planes of the echoes are found by
+int RoomRays { get; set; }                               // The rays the room is read from, from 0 to 8192, where zero traces no room and gives no tail
 PathSet? Find(int sourceId);                             // The paths of a source from the last update, or none where it was not in it
 void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of every source
 
