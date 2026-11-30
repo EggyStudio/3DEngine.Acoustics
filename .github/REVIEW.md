@@ -82,7 +82,13 @@ part at a time, the way a sound travels first.
     opposite pairs, the item's count corrected by the test, which lists all 24 from the published
     formula to 1 mm; each bounce charged by the square root of the kept share of both absorption and
     scattering, the scattered share held for the room's send; a plane too small to take a fan ray
-    gives no echo, a stated limit.
+    gives no echo, a stated limit. The second commit is 82e4cc7, amended before the push on two
+    rulings, the send not clamped by the direct gain since that gain is a normalization to one meter
+    and not a share of the emitted energy, and the rays followed to 30 dB down, ten seconds or 5,000
+    bounces so a cathedral reads its own time; 90 tests, the energy balance within 0.1 percent a
+    ray, the traced decay over Eyring with the air added from 0.957 to 1.082 by band over a small
+    room, a hall, a corridor and a cathedral at scattering 0.5, specular boxes up to 12 percent off
+    as the Reply explains, the trace 61 to 188 ms an update until item 7's ticks. Done.
 
 7. **The ticks and the renderer, two commits.** First the ticks, the budget of rays a frame, the
     sources taking turns by loudness and movement, a source's echoes reused within 5 cm and 2
@@ -597,3 +603,69 @@ room on a tick in sixteen and the budget a frame. The tests number 90 with the o
 behind a wall of `Reduction` 40 dB feeds the tail under a fifth of what a clear source does at 1
 kHz, from the coupling, and a box of a surface with an absorption of one has only the direct path,
 no `Level` and no `Send`.
+
+**Item 7, the ticks.** `Update` is a frame. A tick comes every `TickFrames` updates, 4 by default
+and 1 to 64, and on it the listener's fan of 128 rays is cast once for every source and every
+source is made due. Each update then serves the due sources in priority order until the rays they
+have spent reach `RayBudget`, 1,024 by default, and a source that has not had its turn keeps its
+last answer. `Cost` is an `UpdateCost` of the last update, the rays of the fan, the room and the
+sources, the number of sources served and the number still waiting, which a host reads to set the
+budget.
+
+**The order is the source never answered, then loudness, movement and waiting.** The priority is
+`1 / max(distance, radius, 1)` times `1 + moved` times `1 + waited`, where `moved` is the change of
+the vector from the listener to the source in meters since the source's last answer and `waited` is
+the updates it has waited, with a source that has no answer at all put ahead of the rest. The
+waiting term is why a quiet far source is not passed over for good, which a test holds with a
+budget of 1, a source at 30 m that has moved 1 m and a near one that has not, the far one served
+within 200 updates. A source past its
+`MaxDistance` is silent, costs no ray and is cleared on the tick without taking a turn.
+
+**The budget is spent in whole sources.** A source is traced from its direct path to its echoes
+and not stopped half way, so an update may pass the budget by the last source's cost. The worst
+update of 64 sources over 64 updates spent 1,100 rays against 1,024, and a source found with
+nothing kept costs 79 rays here. The fan and the room are outside the budget and `Cost` reports
+them apart, since the fan is a fixed 128 and the room is a spike the host schedules by `RoomTicks`.
+
+**The echoes of a source are kept** while the epoch, the fan's planes, `EchoOrder`, the source's
+`Radius` and `MaxDistance` are as they were, the listener and the source have each moved under
+`EchoMove`, 5 cm, from where the echoes were found, and the line between them has turned under
+`EchoTurn`, 2 degrees. The kept echoes are the same list, so the keys and the lengths of the
+reflected paths do not change while the direct path follows the source. The planes are compared by
+an order-free hash of each plane's surface, its normal to 0.01 and its offset to 5 cm, so a wall
+that appears or goes changes it and the echoes are found again at the next tick, which a test holds
+by adding a wall and finding its image. A table of surfaces or an `Air` that changes is met by the
+epoch, which the room's tick starts anew, so such a change reaches the echoes within sixteen ticks
+and the room's own at once. The turn matters at a short range, since 4 cm at half a meter is 4.6
+degrees, and a test holds it.
+
+**The room is traced on tick 0, 16, 32 and so on.** Its volume and decay stay what they were until
+then, which a test holds with a box of twice the size passed after the first update. The 512 rays
+of the room, counted with each bounce's cast, are 33,792 casts in a hall of 40 by 24 by 32 m at an
+absorption of 0.1, and the update that traces it is the one in 64 that takes longer.
+
+**The benchmark** is `Benchmark_Of_Each_Part` in `TickTests`, which writes this line, the rays
+counted by the world's own `Cast` and the times on this machine in a build of the tests:
+
+    fan 128 rays 0.04 ms; room 33792 rays 56 ms; 32 sources found at once 2518 rays 3 to 12 ms;
+    32 sources at a budget of 1024 208 rays 0.24 ms an update
+
+The room is 56 to 67 ms over three runs, the fan 0.04 to 0.06 ms, and the 32 sources found at once
+3 ms in the best run and 11 ms in the others, since the first call carries the JIT. The 208 rays of
+32 sources that have not moved are about 6.5 each with their echoes kept, against 79 each for a
+source found anew, so a still scene costs about a twelfth of a new one. The test asserts the rays of the fan and that the others are counted, and
+it does not assert a time, since a time is a fact of the machine it ran on.
+
+**The first update serves every source it can.** Every source is new on it and goes ahead of the
+others, and 64 new sources at about 79 rays each take about five updates to be served. A host that needs the first frame short gives the budget it needs, since the same sources
+come on the next.
+
+**The room's spike is the design's and not hidden.** A tick that traces the room takes 56 to 67 ms
+in the hall above and 61 to 188 ms in the four rooms of item 6, which is up to eleven frames at 60
+a second. Slicing the trace over the
+sixteen ticks, a sixteenth of the rays on each, would flatten it, at the price of a room read from
+rays cast at different times. It is not done here, and it is a choice for the renderer's commit to
+make, where the tail has to be glided in any case.
+
+**The tests number 106.** The existing test of a key across a listener's moves sets `TickFrames` to
+1, since it updates four times and needs each answer fresh, and the other tests are as they were.

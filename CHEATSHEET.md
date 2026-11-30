@@ -83,8 +83,14 @@ float CellSize { get; set; }                             // The smallest cell in
 int EchoOrder { get; set; }                              // The most bounces of an echo that is found, 0 to 2, where zero finds none
 int FanRays { get; set; }                                // The rays in the listener's fan, from 1 to 4096, which the planes of the echoes are found by
 int RoomRays { get; set; }                               // The rays the room is read from, from 0 to 8192, where zero traces no room and gives no tail
+int TickFrames { get; set; }                             // The updates between two ticks, from 1 to 64
+int RayBudget { get; set; }                              // The rays the sources may spend in one update, at least 1
+int RoomTicks { get; set; }                              // The ticks between two traces of the room, from 1 to 1024
+float EchoMove { get; set; }                             // The meters the listener or a source may move before its echoes are found again, above zero
+float EchoTurn { get; set; }                             // The degrees the line from the listener to a source may turn before its echoes are found again, above zero
+UpdateCost Cost { get; }                                 // The rays each part spent in the last update
 PathSet? Find(int sourceId);                             // The paths of a source from the last update, or none where it was not in it
-void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of every source
+void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of the sources that are due
 
 class PathSet                                            // The ways one source's sound reaches the listener, and what it feeds the room
 PathSet();
@@ -101,6 +107,14 @@ float Volume { get; init; }                              // The volume of the ro
 float SurfaceArea { get; init; }                         // The area of its surfaces in square meters
 float MeanFreePath { get; init; }                        // The mean distance in meters between two bounces
 float Openness { get; init; }                            // The share of rays that never met a surface, 0 enclosed to 1 open
+
+record struct UpdateCost                                 // The rays each part of one Update spent, which is its cost on any machine and which a host reads to set RayBudget
+UpdateCost(int Fan, int Room, int Sources, int Served, int Waiting);
+int Fan { get; init; }                                   // The rays of the listener's fan, spent on a tick
+int Room { get; init; }                                  // The rays of the room's trace, spent on a tick that retraces it
+int Sources { get; init; }                               // The rays spent on sources
+int Served { get; init; }                                // The sources traced in this update
+int Waiting { get; init; }                               // The sources that were due and kept their last answer, for the budget was spent
 
 class Diffraction                                        // What an edge takes from a sound that bends round it, by the Fresnel number of the detour
 double Loss(double fresnelNumber);                       // The decibels an edge holds back at a Fresnel number

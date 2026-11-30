@@ -19,6 +19,16 @@ namespace Acoustics;
 /// face gives one, and its <see cref="AcousticSurface.Thickness"/> is charged. The ray is restarted
 /// <see cref="Skin"/> past each hit, so it does not meet the surface it crossed a step before.
 /// </para>
+/// <para>
+/// The world is retraced a tick at a time and not on every update. A tick comes every
+/// <see cref="TickFrames"/> updates, casts the listener's fan once for every source, and makes
+/// every source due. Each update spends up to <see cref="RayBudget"/> rays on the due sources, the
+/// loudest and the most moved first, and a source that has to wait keeps its last answer, so the
+/// cost of an update is the budget however many sources there are. A source's echoes are kept
+/// while it and the listener stay within <see cref="EchoMove"/> and <see cref="EchoTurn"/>, and
+/// the room is traced on one tick in <see cref="RoomTicks"/>. <see cref="Cost"/> gives the rays
+/// each part spent.
+/// </para>
 /// </remarks>
 public sealed class Propagation
 {
@@ -26,7 +36,7 @@ public sealed class Propagation
     private const int MaxEchoOrder = 2;
     private const float MergeSeconds = 0.0003f;
     private const float MergeArrival = 0.9995f;
-    private readonly Dictionary<int, PathSet> _sets = [];
+    private readonly Dictionary<int, SourceState> _states = [];
     private float _skin = 0.002f;
     private float _clearance = 0.05f;
     private float _cell = 0.25f;
@@ -36,6 +46,17 @@ public sealed class Propagation
     private List<Echoes.Plane> _planes = [];
     private int _roomRays = 512;
     private Vector3[] _roomFan = Echoes.Directions(512);
+    private int _tickFrames = 4;
+    private int _rayBudget = 1024;
+    private int _roomTicks = 16;
+    private float _echoMove = 0.05f;
+    private float _echoTurn = 2f;
+    private readonly CountedWorld _counter = new();
+    private FieldCaster? _caster;
+    private long _frame;
+    private long _ticks;
+    private int _epoch;
+    private int _signature;
 
     /// <summary>A propagation over a table of surfaces.</summary>
     /// <param name="surfaces">What each surface id of the host's hits does to sound.</param>
@@ -153,17 +174,80 @@ public sealed class Propagation
         }
     }
 
+    /// <summary>The updates between two ticks, from 1 to 64.</summary>
+    /// <remarks>
+    /// At 60 updates a second the default of four is a tick every 67 ms. A change in the world
+    /// shows at the next tick, so a source that moves is heard to move in steps of that length.
+    /// </remarks>
+    public int TickFrames
+    {
+        get => _tickFrames;
+        set => _tickFrames = value is >= 1 and <= 64
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "A tick is every 1 to 64 updates.");
+    }
+
+    /// <summary>The rays the sources may spend in one update, at least 1.</summary>
+    /// <remarks>
+    /// A source is traced whole, so an update may pass the budget by what the last source it traced
+    /// cost, and a budget of 1 traces one source an update. The fan and the room are not part of
+    /// it, and <see cref="Cost"/> gives their rays beside the sources'.
+    /// </remarks>
+    public int RayBudget
+    {
+        get => _rayBudget;
+        set => _rayBudget = value >= 1
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The budget is at least one ray.");
+    }
+
+    /// <summary>The ticks between two traces of the room, from 1 to 1024.</summary>
+    /// <remarks>
+    /// A room changes more slowly than a source does, and its trace costs the most of any part, so
+    /// it runs on one tick in sixteen by default. The first tick traces it.
+    /// </remarks>
+    public int RoomTicks
+    {
+        get => _roomTicks;
+        set => _roomTicks = value is >= 1 and <= 1024
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The room is traced every 1 to 1024 ticks.");
+    }
+
+    /// <summary>The meters the listener or a source may move before its echoes are found again,
+    /// above zero.</summary>
+    public float EchoMove
+    {
+        get => _echoMove;
+        set => _echoMove = value > 0f && float.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The move must be above zero.");
+    }
+
+    /// <summary>The degrees the line from the listener to a source may turn before its echoes are
+    /// found again, above zero.</summary>
+    public float EchoTurn
+    {
+        get => _echoTurn;
+        set => _echoTurn = value > 0f && float.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The turn must be above zero.");
+    }
+
+    /// <summary>The rays each part spent in the last update.</summary>
+    public UpdateCost Cost { get; private set; }
+
     /// <summary>The paths of a source from the last update, or none where it was not in
     /// it.</summary>
     /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
-    public PathSet? Find(int sourceId) => _sets.GetValueOrDefault(sourceId);
+    public PathSet? Find(int sourceId) => _states.GetValueOrDefault(sourceId)?.Set;
 
-    /// <summary>Finds the paths of every source.</summary>
+    /// <summary>Finds the paths of the sources that are due.</summary>
     /// <param name="world">The host's world.</param>
     /// <param name="listener">The listener.</param>
     /// <param name="sources">The sources, whose ids are unique.</param>
-    /// <param name="seconds">The seconds since the last update, which the ticks of the later parts
-    /// spend their budgets by.</param>
+    /// <param name="seconds">The seconds since the last update, checked for sense. The ticks count
+    /// updates, so the time between them follows the host's frame rate.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is negative or not
     /// a number.</exception>
     public void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds)
@@ -173,31 +257,110 @@ public sealed class Propagation
         if (!(seconds >= 0f && float.IsFinite(seconds)))
             throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "The time must be zero or more seconds.");
 
-        // One fan serves every source, since the planes are the listener's.
-        _planes = _echoOrder > 0 ? Echoes.Fan(world, listener.Position, _fan) : [];
-
-        Room = _roomRays > 0
-            ? RoomTrace.Run(world, listener.Position, Surfaces, Air, _skin, _roomFan, out _)
-            : default;
-
         var present = new HashSet<int>();
         foreach (var source in sources)
         {
             if (!present.Add(source.Id)) throw new ArgumentException($"Source id {source.Id} is given twice.", nameof(sources));
-            if (!_sets.TryGetValue(source.Id, out var set)) _sets[source.Id] = set = new PathSet();
-            Trace(world, listener, source, set);
+            if (!_states.ContainsKey(source.Id)) _states[source.Id] = new SourceState();
         }
 
-        foreach (var id in _sets.Keys.Where(id => !present.Contains(id)).ToList()) _sets.Remove(id);
+        foreach (var id in _states.Keys.Where(id => !present.Contains(id)).ToList()) _states.Remove(id);
+
+        _counter.Inner = world;
+        _caster = world as FieldCaster;
+        var fan = 0;
+        var room = 0;
+        if (_frame++ % _tickFrames == 0)
+        {
+            // One fan serves every source, since the planes are the listener's.
+            _counter.Count = 0;
+            _planes = _echoOrder > 0 ? Echoes.Fan(_counter, listener.Position, _fan) : [];
+            _signature = Signature(_planes);
+            fan = _counter.Count;
+
+            if (_ticks++ % _roomTicks == 0)
+            {
+                _epoch++;
+                _counter.Count = 0;
+                Room = _roomRays > 0
+                    ? RoomTrace.Run(_counter, listener.Position, Surfaces, Air, _skin, _roomFan, out _)
+                    : default;
+                room = _counter.Count;
+            }
+
+            foreach (var state in _states.Values) state.Due = true;
+        }
+
+        var due = new List<(SourceState State, SoundSource Source, double Priority)>();
+        foreach (var source in sources)
+        {
+            var state = _states[source.Id];
+            if (!state.Due) continue;
+            var relative = source.Position - listener.Position;
+            var length = relative.Length();
+
+            // A source past its distance is silent and costs no ray, so it never waits for a turn.
+            if (length > source.MaxDistance)
+            {
+                Serve(_counter, listener, source, state);
+                continue;
+            }
+
+            // A source with no answer yet comes before the others, then the loudest by its
+            // spreading, more for each meter it and the listener have moved apart since its last
+            // answer, and more for each update it has waited, so a quiet still source is not passed
+            // over for good.
+            var loudness = 1f / MathF.Max(length, MathF.Max(1f, source.Radius));
+            var moved = (relative - state.Relative).Length();
+            var priority = (state.Answered ? 0.0 : 1e9)
+                + loudness * (1.0 + moved) * (1.0 + state.Waited);
+            due.Add((state, source, priority));
+        }
+
+        due.Sort((x, y) => y.Priority.CompareTo(x.Priority));
+        _counter.Count = 0;
+        var served = 0;
+        var index = 0;
+        for (; index < due.Count && _counter.Count < _rayBudget; index++)
+        {
+            Serve(_counter, listener, due[index].Source, due[index].State);
+            served++;
+        }
+
+        for (; index < due.Count; index++) due[index].State.Waited++;
+        Cost = new UpdateCost(fan, room, _counter.Count, served, due.Count - served);
     }
 
-    private void Trace(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set)
+    private void Serve(IAcousticWorld world, in Listener listener, in SoundSource source, SourceState state)
     {
+        Trace(world, listener, source, state);
+        state.Due = false;
+        state.Answered = true;
+        state.Waited = 0;
+        state.Relative = source.Position - listener.Position;
+    }
+
+    // The planes the fan met, as a number that does not depend on the order they were found in, so
+    // a wall that appears or goes changes it and a listener that walks about does not.
+    private static int Signature(List<Echoes.Plane> planes)
+    {
+        var signature = 0;
+        foreach (var plane in planes)
+            signature ^= HashCode.Combine(plane.Surface, (int)MathF.Round(plane.Normal.X * 100f),
+                (int)MathF.Round(plane.Normal.Y * 100f), (int)MathF.Round(plane.Normal.Z * 100f),
+                (int)MathF.Round(plane.Offset * 20f));
+        return signature;
+    }
+
+    private void Trace(IAcousticWorld world, in Listener listener, in SoundSource source, SourceState state)
+    {
+        var set = state.Set;
         var line = source.Position - listener.Position;
         var length = line.Length();
         if (length > source.MaxDistance)
         {
             set.Clear(default, 1f);
+            state.Echoes = null;
             return;
         }
 
@@ -251,7 +414,7 @@ public sealed class Propagation
         set.Add(new AcousticPath(key.ToHashCode(), kind, length, length / Air.SpeedOfSound,
             new BandValues(gain), direction, 0));
         var bent = crossed > 0 ? Diffract(world, listener, source, set, length, ids) : null;
-        if (_echoOrder > 0) Reflect(world, listener, source, set);
+        if (_echoOrder > 0) AddEchoes(world, listener, source, state);
         Send(set, walls, bent);
     }
 
@@ -270,10 +433,48 @@ public sealed class Propagation
         set.SetSend(new BandValues(send));
     }
 
-    // The echoes of the first and second order, added beside the direct path. A bounce keeps what
-    // its surface neither absorbs nor scatters of the energy, so the amplitude keeps its root.
-    private void Reflect(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set)
+    // The echoes beside the direct path, those found when the source and the listener last moved
+    // beyond the limits or the fan met other planes, and otherwise those kept, as a source that
+    // barely moves has the same echoes to the ear.
+    private void AddEchoes(IAcousticWorld world, in Listener listener, in SoundSource source, SourceState state)
     {
+        var keep = state.Echoes is not null
+            && state.Epoch == _epoch
+            && state.Signature == _signature
+            && state.Order == _echoOrder
+            && state.Radius == source.Radius
+            && state.Reach == source.MaxDistance
+            && Vector3.Distance(listener.Position, state.EchoListener) < _echoMove
+            && Vector3.Distance(source.Position, state.EchoSource) < _echoMove
+            && Turn(source.Position - listener.Position, state.EchoSource - state.EchoListener) < _echoTurn;
+        if (!keep)
+        {
+            state.Echoes = Reflect(world, listener, source);
+            state.Epoch = _epoch;
+            state.Signature = _signature;
+            state.Order = _echoOrder;
+            state.Radius = source.Radius;
+            state.Reach = source.MaxDistance;
+            state.EchoListener = listener.Position;
+            state.EchoSource = source.Position;
+        }
+
+        foreach (var path in state.Echoes!) state.Set.Add(path);
+    }
+
+    // The degrees between two lines, zero where either has no length to turn.
+    private static float Turn(Vector3 a, Vector3 b)
+    {
+        var product = a.Length() * b.Length();
+        if (product <= 1e-12f) return a.LengthSquared() + b.LengthSquared() > 1e-12f ? 180f : 0f;
+        return MathF.Acos(Math.Clamp(Vector3.Dot(a, b) / product, -1f, 1f)) * (180f / MathF.PI);
+    }
+
+    // The echoes of the first and second order. A bounce keeps what its surface neither absorbs nor
+    // scatters of the energy, so the amplitude keeps its root.
+    private List<AcousticPath> Reflect(IAcousticWorld world, in Listener listener, in SoundSource source)
+    {
+        var found = new List<AcousticPath>();
         var echoes = Echoes.Find(world, listener.Position, source.Position, _planes, _echoOrder,
             _skin, source.MaxDistance);
         var merged = new List<(Echoes.Echo Echo, int Key)>();
@@ -301,9 +502,11 @@ public sealed class Propagation
 
             // A bounce off a surface that absorbs every band leaves nothing to hear.
             if (kept.Max() <= 0f) continue;
-            set.Add(new AcousticPath(hash, PathKind.Reflected, echo.Length, echo.Length / Air.SpeedOfSound,
+            found.Add(new AcousticPath(hash, PathKind.Reflected, echo.Length, echo.Length / Air.SpeedOfSound,
                 new BandValues(kept), echo.Arrival, echo.Order));
         }
+
+        return found;
     }
 
     private float Bounce(int id, int band)
@@ -330,7 +533,7 @@ public sealed class Propagation
     private float[]? Diffract(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set,
         float straight, List<int> ids)
     {
-        var field = Field ?? (world as FieldCaster)?.Field;
+        var field = Field ?? _caster?.Field;
         var vertices = field is null
             ? EdgeSearch.Edge(world, listener.Position, source.Position, _clearance)
             : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell);
@@ -402,5 +605,36 @@ public sealed class Propagation
         key.Add(id);
         ids.Add(id);
         crossed++;
+    }
+
+    // What is kept of a source between updates.
+    private sealed class SourceState
+    {
+        public PathSet Set { get; } = new();
+        public bool Due { get; set; } = true;
+        public bool Answered { get; set; }
+        public int Waited { get; set; }
+        public Vector3 Relative { get; set; }
+        public List<AcousticPath>? Echoes { get; set; }
+        public int Epoch { get; set; }
+        public int Signature { get; set; }
+        public int Order { get; set; }
+        public float Radius { get; set; }
+        public float Reach { get; set; }
+        public Vector3 EchoListener { get; set; }
+        public Vector3 EchoSource { get; set; }
+    }
+
+    // The host's world with the rays cast through it counted, which the budget is spent by.
+    private sealed class CountedWorld : IAcousticWorld
+    {
+        public IAcousticWorld Inner { get; set; } = null!;
+        public int Count { get; set; }
+
+        public bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit)
+        {
+            Count++;
+            return Inner.Cast(origin, direction, maxDistance, out hit);
+        }
     }
 }

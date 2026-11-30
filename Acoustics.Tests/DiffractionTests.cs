@@ -167,7 +167,7 @@ public sealed class DiffractionTests
     public void The_Key_Stays_The_Same_As_The_Listener_Moves()
     {
         var (world, _) = Slab();
-        var propagation = new Propagation(Walls());
+        var propagation = new Propagation(Walls()) { TickFrames = 1 };
         var source = new SoundSource(1, new Vector3(-3f, 1f, 0f), Vector3.Zero);
         var keys = new HashSet<int>();
         var lengths = new HashSet<float>();
