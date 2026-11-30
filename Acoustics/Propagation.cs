@@ -25,9 +25,10 @@ namespace Acoustics;
 /// every source due. Each update spends up to <see cref="RayBudget"/> rays on the due sources, the
 /// loudest and the most moved first, and a source that has to wait keeps its last answer, so the
 /// cost of an update is the budget however many sources there are. A source's echoes are kept
-/// while it and the listener stay within <see cref="EchoMove"/> and <see cref="EchoTurn"/>, and
-/// the room is traced on one tick in <see cref="RoomTicks"/>. <see cref="Cost"/> gives the rays
-/// each part spent.
+/// while it and the listener stay within <see cref="EchoMove"/> and <see cref="EchoTurn"/>, the
+/// path round an edge is kept, a finding of none too, while the two together move less than
+/// <see cref="CellSize"/>, and the room is traced on one tick in <see cref="RoomTicks"/>.
+/// <see cref="Cost"/> gives the rays each part spent.
 /// </para>
 /// </remarks>
 public sealed class Propagation
@@ -450,7 +451,7 @@ public sealed class Propagation
         set.Clear(default, Math.Clamp(1f - walls[4], 0f, 1f));
         set.Add(new AcousticPath(key.ToHashCode(), kind, length, length / Air.SpeedOfSound,
             new BandValues(gain), direction, 0));
-        var bent = crossed > 0 ? Diffract(world, listener, source, set, length, ids) : null;
+        var bent = crossed > 0 ? Bend(world, listener, source, state, length, ids) : null;
         if (_echoOrder > 0) AddEchoes(world, listener, source, state);
         Send(set, walls, bent);
     }
@@ -564,17 +565,45 @@ public sealed class Propagation
         key.Add((int)MathF.Round(plane.Offset * 4f));
     }
 
-    // The way round what the straight line crosses, added beside the one through it.
-    // It returns the Fresnel share of each band that the path keeps, or nothing where there is no
-    // path.
-    private float[]? Diffract(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set,
-        float straight, List<int> ids)
+    // The way round what the straight line crosses, found when the source and the listener have
+    // together moved a cell since it was last found, or the fan met other planes, or the room's
+    // number of ticks have passed, and otherwise kept, as a way that moves less than a cell
+    // changes little to the ear and costs the finder's whole search to find again. It adds the path
+    // to the set and returns the Fresnel share of each band that the path keeps, or nothing where
+    // there is no path.
+    private float[]? Bend(IAcousticWorld world, in Listener listener, in SoundSource source,
+        SourceState state, float straight, List<int> ids)
     {
         var field = Field ?? _caster?.Field;
+        if (state.Bend is { } last
+            && _ticks - last.Tick < _roomTicks
+            && last.Signature == _signature
+            && last.Radius == source.Radius
+            && last.Clearance == _clearance
+            && last.Cell == _cell
+            && last.Field == field
+            && last.Air == Air
+            && Vector3.Distance(listener.Position, last.Listener)
+                + Vector3.Distance(source.Position, last.Source) < _cell)
+        {
+            if (last.Path is { } same) state.Set.Add(same);
+            return last.Kept;
+        }
+
+        var (path, kept) = Diffract(world, field, listener, source, straight, ids);
+        if (path is { } found) state.Set.Add(found);
+        state.Bend = new Bent(path, kept, listener.Position, source.Position, _ticks, _signature,
+            source.Radius, _clearance, _cell, field, Air);
+        return kept;
+    }
+
+    private (AcousticPath? Path, float[]? Kept) Diffract(IAcousticWorld world, IAcousticField? field,
+        in Listener listener, in SoundSource source, float straight, List<int> ids)
+    {
         var vertices = field is null
             ? EdgeSearch.Edge(world, listener.Position, source.Position, _clearance)
             : EdgeSearch.Taut(world, field, listener.Position, source.Position, _clearance, _cell);
-        if (vertices is null || vertices.Count < 3) return null;
+        if (vertices is null || vertices.Count < 3) return (null, null);
 
         var total = 0f;
         for (var i = 1; i < vertices.Count; i++) total += Vector3.Distance(vertices[i - 1], vertices[i]);
@@ -616,9 +645,9 @@ public sealed class Propagation
 
         var toFirst = vertices[1] - vertices[0];
         var arrival = toFirst.LengthSquared() > 0f ? Vector3.Normalize(toFirst) : listener.Forward;
-        set.Add(new AcousticPath(key.ToHashCode(), PathKind.Diffracted, total, total / Air.SpeedOfSound,
-            new BandValues(gain), arrival, 0));
-        return kept;
+        var path = new AcousticPath(key.ToHashCode(), PathKind.Diffracted, total, total / Air.SpeedOfSound,
+            new BandValues(gain), arrival, 0);
+        return (path, kept);
     }
 
     // The surface nearest a point, found by casting down the field's gradient, or minus one where
@@ -660,7 +689,13 @@ public sealed class Propagation
         public float Reach { get; set; }
         public Vector3 EchoListener { get; set; }
         public Vector3 EchoSource { get; set; }
+        public Bent? Bend { get; set; }
     }
+
+    // A way round what the line crosses, or none, with what it was found for.
+    private sealed record Bent(AcousticPath? Path, float[]? Kept, Vector3 Listener, Vector3 Source,
+        long Tick, int Signature, float Radius, float Clearance, float Cell, IAcousticField? Field,
+        Air Air);
 
     // The host's world with the rays cast through it counted, which the budget is spent by.
     private sealed class CountedWorld : IAcousticWorld

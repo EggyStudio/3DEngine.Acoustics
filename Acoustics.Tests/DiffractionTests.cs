@@ -308,6 +308,118 @@ public sealed class DiffractionTests
         Assert.InRange(path.Length, corners, corners + 0.1f);
     }
 
+    // A world that counts the rays cast through it, as the measure of work a path takes the finder,
+    // whose field reads are traces and not casts and are counted by the field below.
+    private sealed class CountingWorld(IAcousticWorld inner) : IAcousticWorld
+    {
+        public long Rays;
+
+        public bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit)
+        {
+            Rays++;
+            return inner.Cast(origin, direction, maxDistance, out hit);
+        }
+    }
+
+    private sealed class CountingField(IAcousticField inner) : IAcousticField
+    {
+        public long Reads;
+
+        public float Distance(Vector3 point)
+        {
+            Reads++;
+            return inner.Distance(point);
+        }
+    }
+
+    // Six walls a tenth of a meter thick round a cube four meters across, the shut room of the
+    // finder's worst case, since a search of it has nowhere to go and would try every cell.
+    private static UnionField Room() => new UnionField()
+        .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(-2f, 2.1f, 2.1f), 1)
+        .Add(new Vector3(2f, -2.1f, -2.1f), new Vector3(2.1f, 2.1f, 2.1f), 1)
+        .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(2.1f, -2f, 2.1f), 1)
+        .Add(new Vector3(-2.1f, 2f, -2.1f), new Vector3(2.1f, 2.1f, 2.1f), 1)
+        .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(2.1f, 2.1f, -2f), 1)
+        .Add(new Vector3(-2.1f, -2.1f, 2f), new Vector3(2.1f, 2.1f, 2.1f), 1);
+
+    [Fact]
+    public void A_Shut_Room_Gives_No_Path_Without_Searching_The_Grid_Through()
+    {
+        // The source outside and the listener inside, with no way between. The search cannot find
+        // one, and what it costs is the distances it reads. A search to its limit read nearly
+        // sixty thousand of them here, and a short search and the flood of the smaller side read
+        // the room's own and a part of the space outside, so the bound is the half.
+        var room = Room();
+        var counting = new CountingField(room);
+        var world = new FieldCaster(room, room.SurfaceAt);
+        var from = new Vector3(-4f, 0f, 0f);
+        var to = new Vector3(0.5f, 0.3f, -0.2f);
+        Assert.Null(EdgeSearch.Taut(world, counting, from, to, Clearance, 0.25f));
+        Assert.InRange(counting.Reads, 1, 30_000);
+
+        // The same room with a door in the wall the source faces gives a path through it.
+        var doored = new UnionField()
+            .Add(new Vector3(-2.1f, 0.5f, -2.1f), new Vector3(-2f, 2.1f, 2.1f), 1)
+            .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(-2f, -0.5f, 2.1f), 1)
+            .Add(new Vector3(-2.1f, -0.5f, -2.1f), new Vector3(-2f, 0.5f, -0.5f), 1)
+            .Add(new Vector3(-2.1f, -0.5f, 0.5f), new Vector3(-2f, 0.5f, 2.1f), 1)
+            .Add(new Vector3(2f, -2.1f, -2.1f), new Vector3(2.1f, 2.1f, 2.1f), 1)
+            .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(2.1f, -2f, 2.1f), 1)
+            .Add(new Vector3(-2.1f, 2f, -2.1f), new Vector3(2.1f, 2.1f, 2.1f), 1)
+            .Add(new Vector3(-2.1f, -2.1f, -2.1f), new Vector3(2.1f, 2.1f, -2f), 1)
+            .Add(new Vector3(-2.1f, -2.1f, 2f), new Vector3(2.1f, 2.1f, 2.1f), 1);
+        var way = EdgeSearch.Taut(new FieldCaster(doored, doored.SurfaceAt), doored,
+            new Vector3(-4f, 0.1f, 0.1f), to, Clearance, 0.25f);
+        Assert.NotNull(way);
+    }
+
+    [Fact]
+    public void A_Shut_Room_Leaves_The_Transmitted_Path_Alone()
+    {
+        var room = Room();
+        var world = new FieldCaster(room, room.SurfaceAt);
+        var propagation = new Propagation(Walls());
+        propagation.Update(world, Ears(new Vector3(0.5f, 0.3f, -0.2f)),
+            [new SoundSource(1, new Vector3(-4f, 0f, 0f), Vector3.Zero)], 0f);
+        var set = propagation.Find(1)!;
+
+        Assert.DoesNotContain(set.Paths.ToArray(), path => path.Kind == PathKind.Diffracted);
+        Assert.Contains(set.Paths.ToArray(), path => path.Kind == PathKind.Transmitted);
+    }
+
+    [Fact]
+    public void A_Source_Moved_Less_Than_A_Cell_Keeps_Its_Path_And_One_Moved_Further_Finds_It_Again()
+    {
+        var (field, listener) = (new UnionField()
+            .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
+            .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2), new Vector3(3f, 0f, 0f));
+        var counting = new CountingWorld(new FieldCaster(field, field.SurfaceAt));
+        var propagation = new Propagation(Walls()) { Field = field, TickFrames = 1 };
+        var from = new Vector3(-3f, 0f, 0f);
+        propagation.Update(counting, Ears(listener), [new SoundSource(1, from, Vector3.Zero)], 0f);
+        var first = Diffracted(propagation.Find(1)!);
+        var found = counting.Rays;
+
+        // A tick on, the source a few centimeters off, the cell being a quarter of a meter. The
+        // finder is not asked, so the rays the tick casts are those of the straight line and the
+        // echoes, and the path is the first one with its length unchanged.
+        counting.Rays = 0;
+        propagation.Update(counting, Ears(listener),
+            [new SoundSource(1, from + new Vector3(0.05f, 0f, 0f), Vector3.Zero)], 0.016f);
+        var kept = Diffracted(propagation.Find(1)!);
+        Assert.True(counting.Rays * 4 < found, $"{counting.Rays} rays against {found}");
+        Assert.Equal(first.Key, kept.Key);
+        Assert.Equal(first.Length, kept.Length, 1e-4f);
+
+        // Moved by more than a cell it is found again, at the cost of the first.
+        counting.Rays = 0;
+        propagation.Update(counting, Ears(listener),
+            [new SoundSource(1, from + new Vector3(0f, 0.6f, 0.4f), Vector3.Zero)], 0.032f);
+        var moved = Diffracted(propagation.Find(1)!);
+        Assert.True(counting.Rays * 2 > found, $"{counting.Rays} rays against {found}");
+        Assert.NotEqual(first.Length, moved.Length);
+    }
+
     [Fact]
     public void The_Search_Settings_Are_Held_Above_Zero()
     {

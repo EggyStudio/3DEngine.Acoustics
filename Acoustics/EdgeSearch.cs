@@ -25,6 +25,8 @@ internal static class EdgeSearch
     internal const int MaxCellsAlong = 40;
 
     private const int MaxExpansions = 60_000;
+    private const int ProbeExpansions = 2048;
+    private const int MaxFlood = 8192;
     private const int MaxPasses = 12;
 
     // The clearances from a surface within which a vertex is held by it, and the growth in
@@ -160,94 +162,202 @@ internal static class EdgeSearch
         Clear(world, from, vertex) && Clear(world, vertex, to);
 
     // The cells of the grid between the two points that are free of surfaces, searched for the
-    // shortest way across, A* over the neighbors of a cell in 26 directions.
+    // shortest way across, A* over the neighbors of a cell in 26 directions. A search that has not
+    // reached the goal after a few cells is checked for an end shut in by walls, which no search
+    // would get out of.
     private static List<Vector3>? Coarse(IAcousticField field, Vector3 from, Vector3 to,
         float clearance, float cell)
     {
-        var reach = (to - from).Length();
-        var pad = new Vector3(MathF.Max(2f, 0.5f * reach));
-        var low = Vector3.Min(from, to) - pad;
-        var extent = Vector3.Max(from, to) + pad - low;
-        var longest = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
-        var size = MathF.Max(cell, longest / MaxCellsAlong);
-        var nx = (int)MathF.Ceiling(extent.X / size);
-        var ny = (int)MathF.Ceiling(extent.Y / size);
-        var nz = (int)MathF.Ceiling(extent.Z / size);
-
-        int Index(int x, int y, int z) => (z * ny + y) * nx + x;
-        Vector3 Center(int x, int y, int z) =>
-            low + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * size;
-        (int X, int Y, int Z) Cell(Vector3 point) => (
-            Math.Clamp((int)((point.X - low.X) / size), 0, nx - 1),
-            Math.Clamp((int)((point.Y - low.Y) / size), 0, ny - 1),
-            Math.Clamp((int)((point.Z - low.Z) / size), 0, nz - 1));
-
-        var start = Cell(from);
-        var goal = Cell(to);
-        var count = nx * ny * nz;
-        var free = new sbyte[count];
-        var cost = new float[count];
-        var far = new float[count];
-        var parent = new int[count];
-        Array.Fill(cost, float.PositiveInfinity);
-        Array.Fill(far, float.NaN);
-
-        var startIndex = Index(start.X, start.Y, start.Z);
-        var goalIndex = Index(goal.X, goal.Y, goal.Z);
-        free[startIndex] = free[goalIndex] = 1;
-        cost[startIndex] = 0f;
-        parent[startIndex] = -1;
-        var goalCenter = Center(goal.X, goal.Y, goal.Z);
-        var open = new PriorityQueue<int, float>();
-        open.Enqueue(startIndex, (goalCenter - Center(start.X, start.Y, start.Z)).Length());
-
-        // The distance of a cell center is read once, since each cell is a neighbor of twenty-six.
-        float Far(int index, Vector3 center)
+        var grid = new Grid(field, from, to, clearance, cell);
+        var found = grid.Search(ProbeExpansions);
+        if (found is null)
         {
-            if (float.IsNaN(far[index])) far[index] = field.Distance(center);
-            return far[index];
+            if (grid.ShutIn()) return null;
+            found = grid.Search(MaxExpansions);
         }
 
-        bool Free(int index, Vector3 center)
+        return found == true ? grid.Collect(from, to) : null;
+    }
+
+    // The grid of cells over a field between two points, with the search across it. The distance of
+    // a cell center is read once, since each cell is a neighbor of twenty-six.
+    private sealed class Grid
+    {
+        private static readonly (int X, int Y, int Z)[] Offsets = Neighbors();
+
+        private readonly IAcousticField _field;
+        private readonly float _clearance;
+        private readonly Vector3 _low;
+        private readonly float _size;
+        private readonly int _nx;
+        private readonly int _ny;
+        private readonly int _nz;
+        private readonly int _start;
+        private readonly int _goal;
+        private readonly Vector3 _goalCenter;
+        private readonly sbyte[] _free;
+        private readonly float[] _far;
+        private readonly float[] _cost;
+        private readonly int[] _parent;
+        private readonly PriorityQueue<int, float> _open = new();
+        private int _expanded;
+
+        public Grid(IAcousticField field, Vector3 from, Vector3 to, float clearance, float cell)
         {
-            if (free[index] == 0) free[index] = (sbyte)(Far(index, center) >= clearance ? 1 : 2);
-            return free[index] == 1;
+            _field = field;
+            _clearance = clearance;
+            var reach = (to - from).Length();
+            var pad = new Vector3(MathF.Max(2f, 0.5f * reach));
+            _low = Vector3.Min(from, to) - pad;
+            var extent = Vector3.Max(from, to) + pad - _low;
+            var longest = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
+            _size = MathF.Max(cell, longest / MaxCellsAlong);
+            _nx = (int)MathF.Ceiling(extent.X / _size);
+            _ny = (int)MathF.Ceiling(extent.Y / _size);
+            _nz = (int)MathF.Ceiling(extent.Z / _size);
+
+            _start = Locate(from);
+            _goal = Locate(to);
+            var count = _nx * _ny * _nz;
+            _free = new sbyte[count];
+            _cost = new float[count];
+            _far = new float[count];
+            _parent = new int[count];
+            Array.Fill(_cost, float.PositiveInfinity);
+            Array.Fill(_far, float.NaN);
+
+            _free[_start] = _free[_goal] = 1;
+            _cost[_start] = 0f;
+            _parent[_start] = -1;
+            _goalCenter = Center(_goal);
+            _open.Enqueue(_start, (_goalCenter - Center(_start)).Length());
         }
 
-        for (var expanded = 0; expanded < MaxExpansions && open.TryDequeue(out var current, out _);
-            expanded++)
+        // The offsets of the twenty-six neighbors, in the order the search tries them.
+        private static (int, int, int)[] Neighbors()
         {
-            if (current == goalIndex) return Collect(parent, current, from, to, low, size, nx, ny);
-            var cx = current % nx;
-            var cy = current / nx % ny;
-            var cz = current / (nx * ny);
-            var here = Center(cx, cy, cz);
+            var offsets = new List<(int, int, int)>();
             for (var dz = -1; dz <= 1; dz++)
             for (var dy = -1; dy <= 1; dy++)
             for (var dx = -1; dx <= 1; dx++)
-            {
-                if (dx == 0 && dy == 0 && dz == 0) continue;
-                int x = cx + dx, y = cy + dy, z = cz + dz;
-                if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
-                var index = Index(x, y, z);
-                var there = Center(x, y, z);
-                if (!Free(index, there)) continue;
-
-                // A wall thinner than a cell could lie anywhere between two free centers, so the
-                // whole step is traced.
-                var kept = index == goalIndex ? 0f : 0.5f * clearance;
-                var step = (there - here).Length();
-                var between = (Far(current, here) + Far(index, there) - step) * 0.5f;
-                if (between <= kept && !Open(field, here, there, kept)) continue;
-                var through = cost[current] + (there - here).Length();
-                if (through >= cost[index]) continue;
-                cost[index] = through;
-                parent[index] = current;
-                open.Enqueue(index, through + (goalCenter - there).Length());
-            }
+                if (dx != 0 || dy != 0 || dz != 0) offsets.Add((dx, dy, dz));
+            return [.. offsets];
         }
 
-        return null;
+        private int Locate(Vector3 point) =>
+            (Math.Clamp((int)((point.Z - _low.Z) / _size), 0, _nz - 1) * _ny
+                + Math.Clamp((int)((point.Y - _low.Y) / _size), 0, _ny - 1)) * _nx
+            + Math.Clamp((int)((point.X - _low.X) / _size), 0, _nx - 1);
+
+        private Vector3 Center(int index) => _low + new Vector3(index % _nx + 0.5f,
+            index / _nx % _ny + 0.5f, index / (_nx * _ny) + 0.5f) * _size;
+
+        // The cell the offset leads to from another, or minus one past the grid's edge.
+        private int Next(int index, (int X, int Y, int Z) offset)
+        {
+            int x = index % _nx + offset.X, y = index / _nx % _ny + offset.Y;
+            int z = index / (_nx * _ny) + offset.Z;
+            if (x < 0 || y < 0 || z < 0 || x >= _nx || y >= _ny || z >= _nz) return -1;
+            return (z * _ny + y) * _nx + x;
+        }
+
+        private float Far(int index, Vector3 center)
+        {
+            if (float.IsNaN(_far[index])) _far[index] = _field.Distance(center);
+            return _far[index];
+        }
+
+        private bool Free(int index, Vector3 center)
+        {
+            if (_free[index] == 0) _free[index] = (sbyte)(Far(index, center) >= _clearance ? 1 : 2);
+            return _free[index] == 1;
+        }
+
+        // Whether a path may step from one cell to the next, whose center is free. A wall thinner
+        // than a cell could lie anywhere between two free centers, so the whole step is traced
+        // unless the two ends are far enough from a surface for no wall to fit between them.
+        private bool Step(int from, Vector3 here, int to, Vector3 there)
+        {
+            var kept = to == _goal ? 0f : 0.5f * _clearance;
+            var step = (there - here).Length();
+            var between = (Far(from, here) + Far(to, there) - step) * 0.5f;
+            return between > kept || Open(_field, here, there, kept);
+        }
+
+        // Spends up to the expansions in all of the search, and says whether the goal was reached,
+        // nothing where the expansions ran out first.
+        public bool? Search(int limit)
+        {
+            for (; _expanded < limit; _expanded++)
+            {
+                if (!_open.TryDequeue(out var current, out _)) return false;
+                if (current == _goal) return true;
+                var here = Center(current);
+                foreach (var offset in Offsets)
+                {
+                    var index = Next(current, offset);
+                    if (index < 0) continue;
+                    var there = Center(index);
+                    if (!Free(index, there) || !Step(current, here, index, there)) continue;
+                    var through = _cost[current] + (there - here).Length();
+                    if (through >= _cost[index]) continue;
+                    _cost[index] = through;
+                    _parent[index] = current;
+                    _open.Enqueue(index, through + (_goalCenter - there).Length());
+                }
+            }
+
+            return _expanded >= MaxExpansions ? false : null;
+        }
+
+        // Whether the start or the goal is shut in, which is so where the cells reached from the
+        // start never come to the goal or the cells that reach the goal never come to the start.
+        // The two are flooded outward over the same steps the search takes, each time the one with
+        // the fewer cells waiting, so a small room is exhausted before the open space outside it
+        // has been flooded much, and the flood stops undecided past a number of cells when the
+        // two are in open space.
+        public bool ShutIn()
+        {
+            if (_start == _goal) return false;
+            var ahead = new Queue<int>([_start]);
+            var behind = new Queue<int>([_goal]);
+            var seenAhead = new bool[_free.Length];
+            var seenBehind = new bool[_free.Length];
+            seenAhead[_start] = seenBehind[_goal] = true;
+            for (var cells = 0; cells < MaxFlood; cells++)
+            {
+                if (ahead.Count == 0 || behind.Count == 0) return true;
+                var forward = ahead.Count <= behind.Count;
+                var (queue, seen, other) = forward ? (ahead, seenAhead, seenBehind) : (behind, seenBehind, seenAhead);
+                var current = queue.Dequeue();
+                var here = Center(current);
+                foreach (var offset in Offsets)
+                {
+                    var index = Next(current, offset);
+                    if (index < 0 || seen[index]) continue;
+                    var there = Center(index);
+                    // A cell that reaches the goal is found by the step it takes, not the one back.
+                    if (!Free(index, there) || !(forward ? Step(current, here, index, there)
+                        : Step(index, there, current, here))) continue;
+                    if (other[index]) return false;
+                    seen[index] = true;
+                    queue.Enqueue(index);
+                }
+            }
+
+            return false;
+        }
+
+        // The cell centers of the way found, between the two points.
+        public List<Vector3> Collect(Vector3 from, Vector3 to)
+        {
+            var path = new List<Vector3> { to };
+            for (var index = _parent[_goal]; index >= 0 && _parent[index] >= 0; index = _parent[index])
+                path.Add(Center(index));
+            path.Add(from);
+            path.Reverse();
+            return path;
+        }
     }
 
     // Whether a step keeps the given distance from every surface, found by sphere tracing. Each
@@ -266,23 +376,6 @@ internal static class EdgeSearch
         }
 
         return true;
-    }
-
-    private static List<Vector3> Collect(int[] parent, int goal, Vector3 from, Vector3 to,
-        Vector3 low, float size, int nx, int ny)
-    {
-        var path = new List<Vector3> { to };
-        for (var index = parent[goal]; index >= 0 && parent[index] >= 0; index = parent[index])
-        {
-            var x = index % nx;
-            var y = index / nx % ny;
-            var z = index / (nx * ny);
-            path.Add(low + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * size);
-        }
-
-        path.Add(from);
-        path.Reverse();
-        return path;
     }
 
     // Keeps the farthest point a ray sees on from each point kept, so only the bends are left.

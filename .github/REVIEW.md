@@ -133,7 +133,34 @@ part at a time, the way a sound travels first.
     the field holds (a cell coarser than the wall, or a pull that tests the ray's ends and not its
     length), mends that cause, and the scan holds every leg of every path clear at all 1,165 places
     and on the slab and the box, with the count of places that fall to the transmitted path alone in
-    the Reply and the cost of the finder before and after.
+    the Reply and the cost of the finder before and after. Done at 6f6b561 on 2026-11-30, pushed at
+    21:33, 135 tests. The coarse step was tested at its middle only, so a 0.02 m wall off the middle
+    went unseen; each step is traced along its length, a path with a blocked leg gives none, and a
+    vertex is inserted where a leg grazes a surface. The scan holds every leg clear at 1,166 two-
+    wall places, 1,274 slab places and 486 round a box, the transmitted path alone covering 2, 7 and
+    0 of them. One reading left open for the cost, read before item 8's ears. The scans' serial time
+    of 102.6 s over the walls, 27.2 s over the slab and 20.2 s in the closed room is 16 to 88 ms a
+    diffracted path, where item 7's budget counts rays and a tick has under 70 ms for everything;
+    the benchmark line gains the finder's time a path by scene, split between the coarse search over
+    the field's cells and the taut pull's rays, and its movement with the cell size at two sizes,
+    read before any change. Read the same night at cell 0.25, ms a path, the coarse search and the
+    rest (the pull, the passes, the polish, the tightening and the settling), two walls 44.6 and
+    34.2 with 11,779 rays, the slab 8.1 and 15.3 with 9,679, the box 1.5 and 13.4 with 4,620, the
+    closed room 52.5 for no path. The cell moves the coarse search alone, 2.5 to 3 times down at 0.5
+    and 10 to 13 times at 1, the rest standing at 34 to 37 ms on the walls; cell 1 loses 11 of 292
+    wall places and 8 of 319 slab places to the transmitted path. The finder is the module's cost
+    lever, at 36 to 92 fans of rays a path, and item 10 takes it.
+
+10. **The finder's cost, two commits, each changing no path.** From item 9's reading. First the
+    closed room's 52 ms for no path goes. Before the coarse search, a bounded flood over the field's
+    free cells from the source tells whether the listener's cell is reached at all, within a reach
+    the budget names, and a room that is closed gives the transmitted path alone in under a
+    millisecond; a source that moved less than a cell keeps its last answer. Second the rest's 34 ms
+    on the walls, 36 to 92 fans of rays a path, comes down by pulling taut with rays only along the
+    steps the coarse path bent and not every step, the passes bounded by a count the Reply
+    justifies, and the polish and settling run once; the scan of item 9 holds every path at the same
+    vertices within a clearance and every leg clear before and after, so the cuts change no path,
+    and the benchmark line gives the time a path by scene before and after. The cell stays 0.25.
 
 ## Verdicts
 
@@ -823,3 +850,75 @@ Item 9, a diffracted path never crosses a surface.
   carrying paths of full length. The box and the slab cost more for the vertex `Tighten` adds, and
   the room costs less since a cell's distance is read once. The test runs the places on all cores
   and takes 17 s of the suite.
+
+The finder's cost a path, read and not changed. The times are a mean over the places of each scan
+taken one at a time, in a build of the tests on this machine, with the field's reads and the rays
+the world's own `Cast` counted. The coarse search is the A* over the field's cells. The rest is the
+pull, the slide and shorten passes, the polish, `Tighten`, `Release` and `Settle`, whose rays are
+the ones item 7's budget would count. The cell is the setting, which the search raises to a
+fortieth of the longest span where the span is over 10 m.
+
+    two walls, 292 places, cell 0.25 coarse 44.6 ms 134k reads, rest 34.2 ms 258k reads 11,779 rays, whole 78.8 ms;
+      cell 0.5 coarse 17.8 ms, rest 36.9 ms 11,777 rays, whole 54.6 ms; cell 1 coarse 4.4 ms, rest 37.2 ms 11,289 rays, whole 41.5 ms
+    slab, 319 places, cell 0.25 coarse 8.1 ms 19k reads, rest 15.3 ms 152k reads 9,679 rays, whole 23.4 ms;
+      cell 0.5 coarse 2.7 ms, rest 19.5 ms, whole 22.3 ms; cell 1 coarse 0.6 ms, rest 19.2 ms, whole 19.8 ms
+    box, 243 places, cell 0.25 coarse 1.5 ms 5k reads, rest 13.4 ms 139k reads 4,620 rays, whole 14.8 ms;
+      cell 0.5 coarse 0.5 ms, rest 18.4 ms, whole 18.9 ms; cell 1 coarse 0.2 ms, rest 21.3 ms, whole 21.4 ms
+    closed room, 86 places, no path at any, cell 0.25 coarse 52.5 ms 71k reads, no rays;
+      cell 0.5 coarse 18.0 ms; cell 1 coarse 3.7 ms
+
+- The cell moves the coarse search and nothing else. Its time falls 2.5 to 3 times for the first
+  doubling of the cell and 10 to 13 times for the fourfold cell on the walls and the slab, the
+  reads falling with it. The rest stays between 34 and 37 ms on the walls and rises from 15.3 to
+  19.5 ms on the slab and from 13.4 to 21.3 ms on the box. A coarser path giving the pull and the
+  polish more to move would explain that rise, and the reading does not test it.
+- The finder is the module's cost lever. One diffracted path takes 15 to 79 ms at the default
+  cell, where a tick has under 70 ms for everything, and the budget counts the rays alone. The
+  rest is 4,600 to 11,800 rays a path at 1.6 to 2.9 microseconds each, as many rays as 36 to 92
+  fans of 128, so three paths found at one tick cost more rays than item 7's room trace of
+  33,792 casts.
+- The cell is a lever only where the coarse search is the larger part, which is the walls at 57
+  percent of the whole at 0.25 and a closed room at all of it. At a meter cell the walls cost
+  41.5 ms and lose 11 of 292 places to the transmitted path alone, against 1 at 0.25, and the
+  slab loses 8 of 319 against none, so the cell buys at most 1.9 times on the walls for that.
+- The closed room takes 52.5 ms a place for no path at all, the whole search spent. A host with
+  a source behind a closed room pays that on each find, which is the one cost the finder could
+  cut without changing a path, by stopping a search whose open cells cannot reach the goal's. It
+  is said here and not done.
+- Not read, since it needs a change to the code, is the rest split between its stages, which
+  says whether the polish or the slide and shorten passes carry the rays.
+
+The reading ends here, and item 8's ears stay held for the owner's word on the set.
+
+Item 10, first commit, the shut room and the kept answer.
+
+- A search that has not reached the goal in 2,048 expansions is checked for an end shut in. The
+  two ends are flooded outward over the cells and steps the search itself takes, each time the
+  end with the fewer cells waiting, so a small room is exhausted before much of the space outside
+  it is read. Where either end is exhausted without meeting the other the goal cannot be reached,
+  and the finder gives none, which is exact since the steps are the search's. Past 8,192 cells
+  the flood stops undecided and the search runs on to its limit as it did.
+- The flood reads a room's own cells, which is the cost. The shut room of the scan is 4 m across
+  and holds about 3,400 cells at 0.25, so a place takes 8 to 12 ms and not under one. An answer
+  under a millisecond would need a flood over cells coarser than the search's, which could shut a
+  doorway the search would pass, and a path would change. That is not done.
+- A diffracted path is kept while the source and the listener together move less than
+  `CellSize`, with a finding of none kept the same, until the room's number of ticks have passed
+  or the fan meets other planes. A test holds that a source moved 5 cm costs a fourth of the rays
+  of the first tick, with the same key and length, and one moved 0.7 m finds the path again.
+- Every path of the scan is at the same vertices as before the change, in all 3,269 places, and
+  every leg is clear. The scan test, a shut room giving none with a bound on the distances it
+  reads (under half of the 59,527 a search to its limit reads), and the transmitted path of a shut
+  room are in `DiffractionTests`.
+
+The time of a path by scene, a mean in milliseconds over the places of the item 9 scan taken one
+at a time, cell 0.25, in a build of the tests on this machine, before and after.
+
+    two walls, 1,166 places  79.5 -> 84.1
+    slab, 1,274 places       24.7 -> 22.7
+    box, 486 places          14.0 -> 16.2
+    closed room, 343 places  48.1 -> 12.2
+
+The open scenes stay within the noise of a run, which is about 5 ms on the walls, since the flood
+runs only where 2,048 expansions did not reach the goal. The first reading of the closed room,
+52.5 ms, was a smaller scan.
