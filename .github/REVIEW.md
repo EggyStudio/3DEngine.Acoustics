@@ -53,7 +53,9 @@ part at a time, the way a sound travels first.
     thickness or by the mass law from its density. Tests hold the air's table against the standard's
     figures, the five walls' loss within 5 dB a band and 6 dB more for a doubled thickness, the
     thickness read from a closed solid against a single face, and a test host with a box of six
-    quads and no engine.
+    quads and no engine. Done at 339347b on 2026-11-30, pushed at 18:46, 54 tests; Materials pinned
+    at 8657bed, the air formulas held to the measured 1967 table within a band of 0.65 to 1.35 whose
+    origin the Reply gives, two walls within 5 dB a band and three dropped for want of a free table.
 
 5. **The bending round an edge, one commit.** The diffracted path as the Reply has it, the coarse
     path across the field's free cells pulled taut with rays, the vertices offset by a clearance,
@@ -61,7 +63,12 @@ part at a time, the way a sound travels first.
     corrected from Maekawa to it, and the arrival at the last vertex; the fallback from rays alone
     where no field is given, one edge. Tests hold the loss against the half-plane integral within 1
     dB for N from 0.2 under to 10, the arrival at the edge, a source round one corner and round two,
-    and the path's key stable as the listener moves.
+    and the path's key stable as the listener moves. Done at 698f64b on 2026-11-30, pushed at 18:57,
+    65 tests; the loss is the half-plane integral held to 1 dB of the test's own reference and the
+    closed form held 2 to 3.5 dB under it, the attribution corrected. One reading left open under
+    this item, for its own commit after item 8: for some listener places the path keeps a loose
+    extra vertex away from any surface, which costs no length and keeps the key, and the path finder
+    should drop a vertex that no surface holds.
 
 6. **The early echoes and the tail, two commits.** First the echoes, the listener's shared fan, the
     image-source mirroring to the second order, each bounce charged by its absorption and its
@@ -486,3 +493,36 @@ Two things in the tests are looser than the first plan. The slab's length is hel
 two-corner path, since a taut path of one vertex over the middle keeping half the clearance from
 the corners is 0.02 m longer. The loss is continuous to a step of 0.5 dB over a grid of 0.001,
 since the integral's own slope near `N = 0` is steep.
+
+**Item 6, the early echoes.** A fan of 128 rays from the listener, spread by the golden spiral and
+shared by every source in an update, meets the world, and a hit joins a plane found before it where
+its normal is within a degree and its offset within 2 cm, so a wall met a hundred times is one
+plane. The planes are kept by how many rays met them, most first, to 24, so a curved surface that
+gives each ray a plane of its own does not crowd the walls out. `EchoOrder` is 0 to 2 and defaults
+to 2, and `FanRays` is 1 to 4096.
+
+A source is mirrored across each plane, and its image across each other plane for the second
+order. An echo is kept only where the line from the listener to the image meets a surface within
+five skins of where the plane puts it, with that plane's normal, and the line on from there to the
+source, or to the first bounce for the second order, is clear. The planes are infinite for the
+mirroring and the casts find where a wall ends, so a floor that stops short of the bounce gives
+no echo.
+
+Each echo is charged the spreading of its whole length, the air over it, and the square root of
+(1 - a)(1 - s) in each band at each bounce, with the absorption `a` and the scattering `s` of the
+surface the cast found. The scattered share of a bounce leaves the specular path and is the room's, so the
+tail commit sends it to `Send` and the energy the paths and the tail hold together stays under the
+source's. Echoes of one order within 0.3 ms of each other that arrive from within 2 degrees are
+one. The key names each bounce by its surface, its normal to a tenth and its offset to a quarter
+meter, so two parallel walls of one material have two keys, and it stays the same as the source
+and the listener move.
+
+The six and twelve of the item are the first order and the perpendicular pairs of the second. A
+box also has six second-order images between opposite walls, a pair of walls that face each
+other giving one for each order they are taken in, so its second order is 18 and its two orders
+together 24. The test lists all 24 from
+Allen and Berkley's formula, worked apart from the library, and holds the lengths to a
+millimeter.
+
+The fan's reach is a limit. A plane too small to take a ray of 128 gives no echo, which the test
+of a low wall on a floor shows, and a host that needs more of them raises `FanRays`.

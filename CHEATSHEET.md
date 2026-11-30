@@ -80,6 +80,8 @@ float Skin { get; set; }                                 // How far in meters a 
 IAcousticField? Field { get; set; }                      // The host's field of signed distances, which the path round an edge reads for free cells, or nothing where the host has none
 float Clearance { get; set; }                            // How far in meters from a surface the vertices of a diffracted path lie, above zero
 float CellSize { get; set; }                             // The smallest cell in meters of the grid searched for a path round an edge, above zero, which grows where the grid would hold too many cells
+int EchoOrder { get; set; }                              // The most bounces of an echo that is found, 0 to 2, where zero finds none
+int FanRays { get; set; }                                // The rays in the listener's fan, from 1 to 4096, which the planes of the echoes are found by
 PathSet? Find(int sourceId);                             // The paths of a source from the last update, or none where it was not in it
 void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of every source
 

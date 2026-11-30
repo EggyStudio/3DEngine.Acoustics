@@ -23,10 +23,17 @@ namespace Acoustics;
 public sealed class Propagation
 {
     private const int MaxCrossings = 16;
+    private const int MaxEchoOrder = 2;
+    private const float MergeSeconds = 0.0003f;
+    private const float MergeArrival = 0.9995f;
     private readonly Dictionary<int, PathSet> _sets = [];
     private float _skin = 0.002f;
     private float _clearance = 0.05f;
     private float _cell = 0.25f;
+    private int _echoOrder = MaxEchoOrder;
+    private int _fanRays = 128;
+    private Vector3[] _fan = Echoes.Directions(128);
+    private List<Echoes.Plane> _planes = [];
 
     /// <summary>A propagation over a table of surfaces.</summary>
     /// <param name="surfaces">What each surface id of the host's hits does to sound.</param>
@@ -93,6 +100,37 @@ public sealed class Propagation
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The cell size must be above zero.");
     }
 
+    /// <summary>
+    /// The most bounces of an echo that is found, 0 to 2, where zero finds none.
+    /// </summary>
+    /// <remarks>
+    /// The echoes are those of the image-source method off the planes a fan of rays from the
+    /// listener meets. Each bounce keeps what its surface does not absorb or scatter, and the
+    /// scattered share is the room's.
+    /// </remarks>
+    public int EchoOrder
+    {
+        get => _echoOrder;
+        set => _echoOrder = value is >= 0 and <= MaxEchoOrder
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The order is 0 to 2.");
+    }
+
+    /// <summary>The rays in the listener's fan, from 1 to 4096, which the planes of the echoes are
+    /// found by.</summary>
+    public int FanRays
+    {
+        get => _fanRays;
+        set
+        {
+            if (value is < 1 or > 4096)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The fan is 1 to 4096 rays.");
+            if (value == _fanRays) return;
+            _fanRays = value;
+            _fan = Echoes.Directions(value);
+        }
+    }
+
     /// <summary>The paths of a source from the last update, or none where it was not in
     /// it.</summary>
     /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
@@ -112,6 +150,9 @@ public sealed class Propagation
         ArgumentNullException.ThrowIfNull(sources);
         if (!(seconds >= 0f && float.IsFinite(seconds)))
             throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "The time must be zero or more seconds.");
+
+        // One fan serves every source, since the planes are the listener's.
+        _planes = _echoOrder > 0 ? Echoes.Fan(world, listener.Position, _fan) : [];
 
         var present = new HashSet<int>();
         foreach (var source in sources)
@@ -184,6 +225,58 @@ public sealed class Propagation
         set.Add(new AcousticPath(key.ToHashCode(), kind, length, length / Air.SpeedOfSound,
             new BandValues(gain), direction, 0));
         if (crossed > 0) Diffract(world, listener, source, set, length, ids);
+        if (_echoOrder > 0) Reflect(world, listener, source, set);
+    }
+
+    // The echoes of the first and second order, added beside the direct path. A bounce keeps what
+    // its surface neither absorbs nor scatters of the energy, so the amplitude keeps its root.
+    private void Reflect(IAcousticWorld world, in Listener listener, in SoundSource source, PathSet set)
+    {
+        var echoes = Echoes.Find(world, listener.Position, source.Position, _planes, _echoOrder,
+            _skin, source.MaxDistance);
+        var merged = new List<(Echoes.Echo Echo, int Key)>();
+        foreach (var echo in echoes)
+        {
+            var key = new HashCode();
+            key.Add(PathKind.Reflected);
+            Name(ref key, echo.Plane1, echo.Surface1);
+            if (echo.Order > 1) Name(ref key, echo.Plane2, echo.Surface2);
+            var hash = key.ToHashCode();
+
+            // Two echoes of one length that come from one way are one, as the ear takes them.
+            var same = merged.FindIndex(other => other.Echo.Order == echo.Order
+                && MathF.Abs(other.Echo.Length - echo.Length) <= MergeSeconds * Air.SpeedOfSound
+                && Vector3.Dot(other.Echo.Arrival, echo.Arrival) > MergeArrival);
+            if (same >= 0) continue;
+            merged.Add((echo, hash));
+
+            var spreading = 1f / MathF.Max(echo.Length, MathF.Max(1f, source.Radius));
+            var air = Air.Attenuation(echo.Length);
+            var kept = new float[BandValues.Count];
+            for (var band = 0; band < kept.Length; band++)
+                kept[band] = spreading * air[band] * Bounce(echo.Surface1, band)
+                    * (echo.Order > 1 ? Bounce(echo.Surface2, band) : 1f);
+            set.Add(new AcousticPath(hash, PathKind.Reflected, echo.Length, echo.Length / Air.SpeedOfSound,
+                new BandValues(kept), echo.Arrival, echo.Order));
+        }
+    }
+
+    private float Bounce(int id, int band)
+    {
+        var surface = Surfaces.Get(id);
+        return MathF.Sqrt(MathF.Max(0f, (1f - surface.Absorption[band]) * (1f - surface.Scattering)));
+    }
+
+    // A plane is named by its surface, its normal to a tenth and its offset to a quarter meter, so
+    // two walls of one material that face one way a room apart are two, and a source that moves
+    // does not change the name.
+    private static void Name(ref HashCode key, Echoes.Plane plane, int surface)
+    {
+        key.Add(surface);
+        key.Add((int)MathF.Round(plane.Normal.X * 10f));
+        key.Add((int)MathF.Round(plane.Normal.Y * 10f));
+        key.Add((int)MathF.Round(plane.Normal.Z * 10f));
+        key.Add((int)MathF.Round(plane.Offset * 4f));
     }
 
     // The way round what the straight line crosses, added beside the one through it.
