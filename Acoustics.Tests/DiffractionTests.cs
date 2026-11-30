@@ -217,6 +217,42 @@ public sealed class DiffractionTests
     }
 
     [Fact]
+    public void Every_Vertex_Of_A_Taut_Path_Lies_Within_A_Few_Clearances_Of_A_Surface()
+    {
+        // A vertex no surface holds costs the path no length, and still names a surface the path
+        // does not bend round, so the key of the path would be wrong. The bound is four clearances,
+        // since a single vertex over a slab sits a little above its top, as the slab's test allows.
+        var slab = new UnionField().Add(new Vector3(-0.1f, -50f, -50f), new Vector3(0.1f, 3f, 50f), 1);
+        var walls = new UnionField()
+            .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
+            .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2);
+        var read = 0;
+        foreach (var (field, from) in new[] { (slab, new Vector3(-3f, 1f, 0f)), (walls, new Vector3(-3f, 0f, 0f)) })
+        {
+            var world = new FieldCaster(field, field.SurfaceAt);
+            for (var x = 1f; x <= 5f; x += 1f)
+            for (var y = -1f; y <= 4f; y += 1f)
+            for (var z = -3f; z <= 3f; z += 1f)
+            {
+                var to = new Vector3(x, y, z);
+                if (field.Distance(to) < 0.2f || EdgeSearch.Clear(world, from, to)) continue;
+                var path = EdgeSearch.Taut(world, field, from, to, Clearance, 0.25f);
+                if (path is null) continue;
+
+                // Only a path whose legs are all clear is read.
+                if (Enumerable.Range(0, path.Count - 1).Any(k => !EdgeSearch.Clear(world, path[k], path[k + 1])))
+                    continue;
+                read++;
+                for (var i = 1; i < path.Count - 1; i++)
+                    Assert.True(field.Distance(path[i]) <= 4f * Clearance,
+                        $"Vertex {i} of {from} to {to} is {field.Distance(path[i])} from a surface.");
+            }
+        }
+
+        Assert.True(read > 100);
+    }
+
+    [Fact]
     public void With_No_Field_The_Path_Is_Found_By_Rays_Round_One_Edge()
     {
         var world = new SolidBoxWorld().Add(new Vector3(-0.1f, -50f, -50f), new Vector3(0.1f, 3f, 50f), 1);

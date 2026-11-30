@@ -115,7 +115,11 @@ part at a time, the way a sound travels first.
     fractional delay, the strongest 16 paths with a filter of their own and the rest with the tail
     over the fixed bed of twelve, the test of interaural time and level against the set's own
     figures, and the set itself only once the choice of set is made above this review and its
-    license read and kept beside the file.
+    license read and kept beside the file. The first commit is 74db722 on 2026-11-30, pushed at
+    19:58, 133 tests, the layouts of stereo, a ring and a sphere with the sweep's power within 0.1
+    dB on six rings, a sphere's hole under the layout keeping power but not continuous at its edge
+    as the Reply says. The second commit, the ears, is held on the choice of set above this review
+    and nothing of it is written.
 
 ## Verdicts
 
@@ -755,3 +759,21 @@ Item 8's first Reply, the speakers, which `SpeakerLayout` and `Listener.ToLocal`
   host's layout and is not meant for hundreds.
 
 The ears, the second commit of this item, wait for the choice of head-related set and its license.
+
+The reading left open under item 5, the loose vertex, which `EdgeSearch.Taut` closes.
+
+- After the polish, a vertex more than three clearances from every surface is dropped where its
+  two neighbors see each other, and the neighbors are polished again, which lifts them off the
+  corner the line between them grazed. Where the neighbors do not see each other it is let fall to
+  the cheapest place within three clearances of a surface that keeps both legs clear, among the
+  nearest points of its legs and of the line between its neighbors lifted to the clearance, the
+  way down to the surface nearest it, and the places about the foot of that, and it is taken
+  only where the path grows by under a tenth of the clearance. The polish is run before this
+  because it would carry the vertex back to where the path is a few millimeters shorter.
+- The test scans the slab and the two offset walls over listener places a meter apart and holds
+  every vertex of a path to four clearances from a surface. Before this change the slab had a
+  vertex 1.07 m from any surface and the walls one 1.35 m. The slab's accepted single vertex
+  over its top sits 0.164 m above it, which is why the bound is four clearances and not one.
+- A second fault turned up and is left open. With the two thin offset walls, 409 of 1165 scanned
+  places give a path with a blocked leg, which crosses a wall. It is the same with the code
+  before this commit, and the test reads only paths whose legs are all clear.

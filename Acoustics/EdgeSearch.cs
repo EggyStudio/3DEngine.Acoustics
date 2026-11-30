@@ -26,6 +26,11 @@ internal static class EdgeSearch
     private const int MaxExpansions = 60_000;
     private const int MaxPasses = 12;
 
+    // The clearances from a surface within which a vertex is held by it, and the growth in
+    // clearances a vertex may cost the path when it is let fall to one.
+    private const float HeldBy = 3f;
+    private const float Growth = 0.1f;
+
     /// <summary>Whether no surface lies between two points.</summary>
     internal static bool Clear(IAcousticWorld world, Vector3 from, Vector3 to)
     {
@@ -64,6 +69,14 @@ internal static class EdgeSearch
             Shorten(world, field, path, clearance);
             if (!moved) break;
         }
+
+        // A vertex that no surface holds is dropped where its neighbors see each other, and
+        // otherwise let fall to the surface it was cast past. This comes after the polish, which
+        // would carry it back to where the path is a little shorter.
+        Release(world, field, path, clearance);
+        var settled = false;
+        for (var i = 1; i < path.Count - 1; i++) settled |= Settle(world, field, path, i, clearance);
+        if (settled) Shorten(world, field, path, clearance);
 
         return path;
     }
@@ -263,6 +276,117 @@ internal static class EdgeSearch
                 || (Clear(world, path[i - 1], path[i + 1])
                     && Deficit(field, path[i - 1], path[i + 1], clearance) <= 0f))
                 path.RemoveAt(i);
+    }
+
+    // Drops a vertex that is more than a few clearances from every surface when its neighbors see
+    // each other, which the shortening leaves where the line between them grazes a corner. The
+    // neighbors are polished after, which lifts them off that corner.
+    private static void Release(IAcousticWorld world, IAcousticField field, List<Vector3> path,
+        float clearance)
+    {
+        for (var i = path.Count - 2; i >= 1; i--)
+        {
+            if (field.Distance(path[i]) <= HeldBy * clearance) continue;
+            if (!Clear(world, path[i - 1], path[i + 1])) continue;
+            path.RemoveAt(i);
+            for (var j = Math.Max(1, i - 1); j <= Math.Min(i, path.Count - 2); j++)
+                Polish(world, field, path, j, clearance);
+        }
+    }
+
+    // Lets a vertex that is more than a few clearances from every surface fall to a place a surface
+    // holds, which is where one of its legs or the line between its neighbors comes nearest a
+    // surface, lifted to the clearance, or a point on the way down to the surface nearest it. The
+    // cheapest place that keeps both legs clear and grows the path by under a tenth of the
+    // clearance is taken. A vertex left in free space costs the path almost no length and still
+    // names a surface it does not bend round.
+    private static bool Settle(IAcousticWorld world, IAcousticField field, List<Vector3> path, int i,
+        float clearance)
+    {
+        var here = path[i];
+        var far = field.Distance(here);
+        if (far <= HeldBy * clearance) return false;
+
+        var before = path[i - 1];
+        var after = path[i + 1];
+        var cost = Cost(field, before, here, after, clearance);
+        var best = here;
+        var least = cost + Growth * clearance;
+        foreach (var point in Places(field, before, here, after, clearance))
+        {
+            var distance = field.Distance(point);
+            if (distance < clearance * 0.98f || distance > HeldBy * clearance) continue;
+            if (!Clear(world, before, point) || !Clear(world, point, after)) continue;
+            var through = Cost(field, before, point, after, clearance);
+            if (through > least) continue;
+            least = through;
+            best = point;
+        }
+
+        if (best == here) return false;
+        path[i] = best;
+        return true;
+    }
+
+    // The places Settle tries for a vertex.
+    private static IEnumerable<Vector3> Places(IAcousticField field, Vector3 before, Vector3 here,
+        Vector3 after, float clearance)
+    {
+        foreach (var (from, to) in new[] { (before, here), (here, after), (before, after) })
+        {
+            var point = Nearest(field, from, to);
+            var distance = field.Distance(point);
+            if (distance > HeldBy * clearance) continue;
+            var gradient = Gradient(field, point);
+            if (gradient.LengthSquared() > 0f) yield return point + gradient * (clearance - distance);
+        }
+
+        var down = Gradient(field, here);
+        if (down.LengthSquared() <= 0f) yield break;
+        var far = field.Distance(here);
+        var bottom = here - down * (far - clearance);
+        foreach (var held in new[] { 1f, 1.5f, 2f, 2.5f })
+            yield return here - down * (far - held * clearance);
+
+        // The foot of that descent is often a place the legs cannot reach, since a leg that
+        // comes at a corner from the side clips it, so the places about it are tried as well.
+        const int Reach = 6;
+        var step = clearance / 2f;
+        for (var dz = -Reach; dz <= Reach; dz++)
+        for (var dy = -Reach; dy <= Reach; dy++)
+        for (var dx = -Reach; dx <= Reach; dx++)
+            yield return bottom + new Vector3(dx, dy, dz) * step;
+    }
+
+    // The point of a segment nearest a surface, found by sampling along it and again about the
+    // nearest sample.
+    private static Vector3 Nearest(IAcousticField field, Vector3 from, Vector3 to)
+    {
+        const int Samples = 64;
+        var best = from;
+        var least = field.Distance(from);
+        var line = to - from;
+        var bestAt = 0f;
+        for (var k = 1; k <= Samples; k++)
+        {
+            var at = k / (float)Samples;
+            var distance = field.Distance(from + line * at);
+            if (distance >= least) continue;
+            least = distance;
+            bestAt = at;
+        }
+
+        var span = 1f / Samples;
+        for (var k = -Samples; k <= Samples; k++)
+        {
+            var at = Math.Clamp(bestAt + k * span / Samples, 0f, 1f);
+            var distance = field.Distance(from + line * at);
+            if (distance >= least) continue;
+            least = distance;
+            best = from + line * at;
+        }
+
+        return best == from ? from + line * bestAt : best;
     }
 
     // Moves a vertex toward its neighbors' middle or either neighbor as far as the path stays clear

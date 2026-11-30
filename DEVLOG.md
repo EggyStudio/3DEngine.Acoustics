@@ -15,6 +15,8 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `74db722` The speakers are a layout of stereo, a ring or a sphere that pans a sound by its
+  direction with its power kept, and the listener turns the host's axes into its own.
 - `0880a72` The renderer plays a source through each path with gliding delays and band filters, adds
   a feedback delay network tail that follows the room, and the room is traced in sixteen slices.
 - `4b88fba` The world is retraced on ticks with a ray budget a frame, sources taking turns by
