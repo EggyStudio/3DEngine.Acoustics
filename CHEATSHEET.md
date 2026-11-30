@@ -26,6 +26,7 @@ Vector3 Forward { get; init; }                           // The direction the li
 Vector3 Up { get; init; }                                // The direction of the listener's head
 Vector3 Velocity { get; init; }                          // The velocity in meters a second, which sets a Doppler shift
 bool RightHanded { get; init; }                          // True where the host's axes are right-handed
+Vector3 ToLocal(Vector3 direction);                      // Turns a direction of the host's axes into the listener's own, whose x is to the listener's right, y is up and z is forward
 
 record struct SoundSource                                // A place a sound comes from
 SoundSource(int Id, Vector3 Position, Vector3 Velocity, float Radius = 0f, float MaxDistance = 100f);
@@ -149,4 +150,13 @@ void SetPaths(int sourceId, PathSet paths);              // Gives a source the p
 void RemoveSource(int sourceId);                         // Lets a source's paths and its feed to the tail fade out, and forgets it once they have
 void Render(int sourceId, ReadOnlySpan<float> input, Span<float> output);  // Adds what the listener hears of a source's block by its paths to the output, and what it feeds the tail to the block the tail is made from
 void RenderTail(Span<float> output);                     // Adds the room's tail of every source, and the fading ends of the sources that were removed, to a block
+
+class SpeakerLayout                                      // Where a host's speakers stand round the listener, and the gain each takes of a sound that arrives from a direction
+int Count { get; }                                       // The number of speakers, which is the length of the gains
+IReadOnlyList<Vector3> Directions { get; }               // The direction of each speaker in the listener's frame, in the order the layout was given
+SpeakerLayout Stereo { get; }                            // Two speakers, the left and the right of the listener, panned by the constant-power law
+SpeakerLayout Ring(params float[] azimuths);             // Speakers on the listener's horizontal plane at the given azimuths, panned in pairs
+SpeakerLayout Sphere(IReadOnlyList<Vector3> directions);  // Speakers in any directions round the listener, panned in triples
+void Gains(Vector3 arrival, Span<float> gains);          // Takes the gain of each speaker for a sound that arrives from a direction
+void Gains(in Listener listener, Vector3 arrival, Span<float> gains);  // Takes the gain of each speaker for a sound that arrives from a direction of the host's axes
 ```

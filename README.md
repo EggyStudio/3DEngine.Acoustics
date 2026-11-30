@@ -27,6 +27,7 @@ lands.
 | `Diffraction` | The decibels an edge holds back at a Fresnel number, the Kirchhoff half-plane integral worked in code |
 | `PathSet`, `AcousticPath`, `PathKind` and `Room` | What comes back, each path's length, delay, gain by band, direction of arrival and a key that is the same across updates, the occlusion of the direct line, and the tail of the room |
 | `Renderer` | The samples a host without a mixer plays, which reads each source's block through each path's delay, glided so a moving path shifts in pitch, and through the path's gains by band, with the tail of the room added as a feedback delay network of eight lines whose decay follows the room's |
+| `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.

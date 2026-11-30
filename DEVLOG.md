@@ -15,6 +15,8 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `0880a72` The renderer plays a source through each path with gliding delays and band filters, adds
+  a feedback delay network tail that follows the room, and the room is traced in sixteen slices.
 - `4b88fba` The world is retraced on ticks with a ray budget a frame, sources taking turns by
   loudness and movement, echoes reused within 5 cm and 2 degrees, and the room on a tick in sixteen.
 - `82e4cc7` The module traces the room's decay time, level, volume, area, mean free path and

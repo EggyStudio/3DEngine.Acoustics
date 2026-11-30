@@ -100,6 +100,12 @@ part at a time, the way a sound travels first.
     a second network past a quarter of volume, and the key's rule for a swapped plane; with the
     click test, a swept source, a listener walking out and a wall appearing, rendered and bounded by
     the unchanged sound's own step, and the first impulse response picture as the README's capture.
+    Done on 2026-11-30, 4b88fba the ticks (pushed 19:24, 106 tests, 32 still sources at 0.24 ms an
+    update) and 0880a72 the renderer (pushed 19:53, 122 tests), the room traced in sixteen slices so
+    the slowest tick pays 3.8 to 10.7 ms against 56 to 76 ms whole and the decay lags a room change
+    by up to sixteen ticks, the click tests with their margins, the band filter's overshoot between
+    bands the largest departure in the Reply, and the first impulse response as the README's
+    capture, the direct sound, the echoes and a tail falling 80 dB over 1.6 s.
 
 8. **The spatializing, two commits.** First the speakers, the layout, vector-based amplitude panning
     over a ring's pair and a sphere's triangle and the constant-power stereo pan, with the test that
@@ -724,3 +730,28 @@ Where it differs from the item, each for a reason.
 The picture is `scripts/impulse_response.py` drawn from the capture test's samples, a plaster box
 room with the listener 5.7 m from the source, whose energy falls 49 dB a second. It is the README's
 capture and the one reading of this item.
+
+Item 8's first Reply, the speakers, which `SpeakerLayout` and `Listener.ToLocal` hold.
+
+- A direction is turned into the listener's own frame, x to the right, y up, z forward, by
+  `Listener.ToLocal`, from the listener's `Forward`, `Up` and `RightHanded`, so left and right are
+  never guessed. The `Up` is rebuilt square to `Forward`.
+- Stereo is the constant-power pan by the lateral part of the direction, so a sound behind is
+  heard as it would be in front, and its two speakers stand at the listener's left and right.
+- A ring pans by azimuth between the pair either side, the exact vector-based solution for a gap
+  under 170 degrees and the constant-power law by angle for a wider one, since the vector sum of
+  two nearly opposite speakers names no direction between them. Near the pole the gains give way
+  to an equal share, over the last 0.2 of the direction's horizontal length. The sweep test holds
+  five rings, a surround five, a square, four at right angles, a pair and one speaker, within 0.1
+  dB at every quarter degree.
+- A sphere finds the triangles of the speakers' convex hull by testing each triple, cuts a face
+  of four or more speakers into a fan from one corner, and drops a face whose plane passes through
+  the listener, which is a hole. A direction that no triangle holds takes the nearest triangle's
+  gains with the negative ones set to zero, which keeps the power and is not continuous across the
+  hole's edge, and the speaker nearest it where no gain is left. The tests hold the power within
+  0.01 dB over a cube, a thirteen-speaker dome swept in half degrees, and a layout with no speaker
+  below it.
+- A sphere's cell is found by trying every triangle, which is cheap for the dozen speakers of a
+  host's layout and is not meant for hundreds.
+
+The ears, the second commit of this item, wait for the choice of head-related set and its license.
