@@ -2,6 +2,10 @@
 
 # Acoustics
 
+![The impulse response of a room, its first echoes and the fall of its tail](.github/assets/readings/2026-11-30-item-7-impulse.webp)
+
+The impulse response of a plaster room as the renderer gives it, the direct sound, the first echoes and a tail that falls by 60 dB in 1.2 seconds.
+
 Acoustics is a library an engine takes as a git submodule, for the sound of a three-dimensional
 world as numbers and samples. It answers how a sound reaches a listener through a world that
 changes, blocked by a wall, muffled through it, bent round a corner and carried on by the room. It
@@ -22,6 +26,7 @@ lands.
 | `Propagation` | `Update`, which gives each source a `PathSet` with its direct path, or its transmitted path where walls lie between, a diffracted path round them and the echoes of the first and second order that the walls give back, and the room's `Room`, traced from `RoomRays` rays and given to each source as a `Send`, with the updates spread over ticks by `TickFrames`, `RayBudget`, `RoomTicks`, `EchoMove` and `EchoTurn`, and the rays each part spent in `Cost`, an `UpdateCost` |
 | `Diffraction` | The decibels an edge holds back at a Fresnel number, the Kirchhoff half-plane integral worked in code |
 | `PathSet`, `AcousticPath`, `PathKind` and `Room` | What comes back, each path's length, delay, gain by band, direction of arrival and a key that is the same across updates, the occlusion of the direct line, and the tail of the room |
+| `Renderer` | The samples a host without a mixer plays, which reads each source's block through each path's delay, glided so a moving path shifts in pitch, and through the path's gains by band, with the tail of the room added as a feedback delay network of eight lines whose decay follows the room's |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.

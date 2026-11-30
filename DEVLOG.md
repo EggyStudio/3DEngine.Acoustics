@@ -1,13 +1,24 @@
 # Acoustics devlog
 
 What landed in Acoustics, by day and newest first, with the pictures taken on the way, the captures
-the repository keeps under `.github/assets`. A line under Done names the item of .github/REVIEW.md
-or .github/REVIEW-ARCHIVE.md and the commit that closed it.
+the repository keeps under `.github/assets` and the pictures made while an item was built, kept
+under `.github/assets/readings` as WebP files named by their day, each on the day its name says, and
+the notes written beside them as Markdown files named the same way. A line under Done names the item
+of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
 ## 2026-11-30
 
+![](.github/assets/readings/2026-11-30-item-7-impulse.webp)
+The impulse response of a plaster box room as the renderer gives it at 48000 samples a second, an
+impulse sent from 5.7 meters, the first 300 ms from 5 ms before the direct sound above and the
+energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2 seconds.
+
 Commits that day
 
+- `4b88fba` The world is retraced on ticks with a ray budget a frame, sources taking turns by
+  loudness and movement, echoes reused within 5 cm and 2 degrees, and the room on a tick in sixteen.
+- `82e4cc7` The module traces the room's decay time, level, volume, area, mean free path and
+  openness from 512 rays and gives each source a send to the room's tail.
 - `90ec640` The module finds the echoes of the first and second order that a source has off the
   planes a fan of rays from the listener meets, each charged by the absorption and scattering of its
   bounces.

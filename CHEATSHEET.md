@@ -85,7 +85,7 @@ int FanRays { get; set; }                                // The rays in the list
 int RoomRays { get; set; }                               // The rays the room is read from, from 0 to 8192, where zero traces no room and gives no tail
 int TickFrames { get; set; }                             // The updates between two ticks, from 1 to 64
 int RayBudget { get; set; }                              // The rays the sources may spend in one update, at least 1
-int RoomTicks { get; set; }                              // The ticks between two traces of the room, from 1 to 1024
+int RoomTicks { get; set; }                              // The ticks one trace of the room is spread over, from 1 to 1024
 float EchoMove { get; set; }                             // The meters the listener or a source may move before its echoes are found again, above zero
 float EchoTurn { get; set; }                             // The degrees the line from the listener to a source may turn before its echoes are found again, above zero
 UpdateCost Cost { get; }                                 // The rays each part spent in the last update
@@ -134,4 +134,19 @@ Direct = 0,                                              // A straight line with
 Transmitted = 1,                                         // A straight line through one or more walls, each taking its reduction
 Diffracted = 2,                                          // The shortest way round the edges that block the straight line
 Reflected = 3,                                           // A way by bounces off surfaces, the number of them in Order
+
+class Renderer                                           // Plays the paths and the tail the propagation finds as samples, for a host that has no mixer of its own
+float RampSeconds = 0.02f;                               // The seconds a path fades in or out, and a band gain takes to reach a new value
+float CrossfadeSeconds = 0.1f;                           // The seconds the tail takes to move to a second network when the room's volume has changed by a quarter
+float SwapSeconds = 0.001f;                              // The seconds within which a path that has a new key is taken as the same
+Renderer(int sampleRate);                                // A renderer for a sample rate
+int SampleRate { get; }                                  // The samples a second
+float SpeedOfSound { get; set; }                         // The speed of sound in meters a second that the tail's line lengths are set by
+Room Room { get; }                                       // The room the tail is of
+int SourceCount { get; }                                 // The sources the renderer holds, not counting those that are fading out
+void SetRoom(in Room room);                              // Gives the renderer the room the listener is in
+void SetPaths(int sourceId, PathSet paths);              // Gives a source the paths and the send of an answer, which it glides to
+void RemoveSource(int sourceId);                         // Lets a source's paths and its feed to the tail fade out, and forgets it once they have
+void Render(int sourceId, ReadOnlySpan<float> input, Span<float> output);  // Adds what the listener hears of a source's block by its paths to the output, and what it feeds the tail to the block the tail is made from
+void RenderTail(Span<float> output);                     // Adds the room's tail of every source, and the fading ends of the sources that were removed, to a block
 ```

@@ -660,12 +660,67 @@ it does not assert a time, since a time is a fact of the machine it ran on.
 others, and 64 new sources at about 79 rays each take about five updates to be served. A host that needs the first frame short gives the budget it needs, since the same sources
 come on the next.
 
-**The room's spike is the design's and not hidden.** A tick that traces the room takes 56 to 67 ms
-in the hall above and 61 to 188 ms in the four rooms of item 6, which is up to eleven frames at 60
-a second. Slicing the trace over the
-sixteen ticks, a sixteenth of the rays on each, would flatten it, at the price of a room read from
-rays cast at different times. It is not done here, and it is a choice for the renderer's commit to
-make, where the tail has to be glided in any case.
+**The room's spike is sliced.** The first tick traces the whole room once, since a renderer with no
+room has nothing to play a tail from, and each tick after it casts 32 of the 512 rays and adds them
+to the histogram, which the sixteenth reads into the room and gives to the sources with the epoch's
+count. The decay therefore lags a change in the room by up to sixteen ticks, 64 frames at the
+default `TickFrames` of 4, a little over a second at 60 frames a second. The cost beside it is in
+the benchmark's line, the whole trace 56 to 76 ms in the hall above and the slowest tick of the
+sliced trace 3.8, 8.2 and 10.7 ms over three runs, the high ones carrying the JIT and the
+collector. The price is a room read from rays cast from where the listener stood at each slice, so
+a listener who walks across the sixteen gives a decay averaged over the walk. A test holds that the
+slices of a listener who stands add up to the numbers of one whole trace.
 
 **The tests number 106.** The existing test of a key across a listener's moves sets `TickFrames` to
 1, since it updates four times and needs each answer fresh, and the other tests are as they were.
+
+**The renderer, item 7's second commit.** `Renderer` takes a sample rate and gives, for each source,
+a delay line of what it played and a voice under each path's key, and one more voice that feeds the
+room's tail. `SetRoom` and `SetPaths` take what `Propagation` gives, `Render` adds a source's block to
+an output, and `RenderTail` adds the tail of the sources fed so far, so a host calls `Render` for
+each source and `RenderTail` once a block, in blocks of one length. A source that is removed is
+faded out over the ramp and dropped. The tests number 122.
+
+What is as the item has it. A path glides at the closing speed with four-point Hermite
+interpolation, a path that appears or goes fades over 20 ms, the band gains move in decibels with
+the filter redesigned every 64 samples, and the tail is eight lines with a Householder matrix,
+mutually prime delays over the mean free path, a filter in each line fitted to
+`10^(-3 tau / T60(band))`, and the pre-delay. The delays stay for a change of volume under a quarter
+and a 100 ms crossfade to a second network follows past it, equal in power. A key that changes
+beside another that has gone within 1 ms of delay is the same path, glided and not faded.
+
+The click tests render samples and compare the largest step between neighbors with the step of the
+unchanged sound. A source swept across an open door steps 0.0135 against the sound's own 0.0144, a
+listener walking out of the room 0.0056 against 0.0151, and a wall appearing 0.0170 against 0.0170,
+the last with no margin, since the fade of the muffled path is the sound's own slope. The
+Doppler test holds the shifted pitch of a lengthening path to `f (1 - v/c)` within 0.1 percent. The
+samples are the same however a host cuts its blocks, to the last bit between 128 and 480.
+
+Where it differs from the item, each for a reason.
+
+- The band filter is eight biquads, a low shelf, six peaking sections and a high shelf, designed
+  from the eight gains by an inverse response matrix and three correction passes against the exact
+  cascade. It meets the gains at the band centers to 0.013 dB. Between the centers it overshoots
+  where neighboring bands differ a great deal, 4.5 dB for a walk of 3 dB a band and 17 dB for a
+  jagged 40 dB shape, and the tail lowers its level by the overshoot so its loop stays under one.
+- The filter is redesigned on a phase counted by each voice across blocks, which keeps the
+  samples independent of the host's block length.
+- The tail has no separate air filter, since the room's decay time by band carries the air.
+- One ring per source is read by each of its keys, and each source's feed to the tail is a voice of
+  the same kind, so a source's sound enters the network through the gains of its send.
+- The ramps run over a fixed 20 ms, and a glide of delay takes the interval since the path's last
+  answer, from 20 ms to the longest interval between ticks.
+- A room that arrives while a crossfade runs waits for it, and the second network starts empty, so
+  the level dips a little as the first one fades.
+- The Householder network is fed and read along sign vectors, since a feed along all ones is the
+  one direction the matrix only negates.
+- The level of the tail against its send is by `Tail.Energy`, fitted to the measured impulse
+  responses to within 0.5 dB over mean free paths of 1.5 to 25 m and decay times of 0.15 to 6 s.
+  A steady tone's level against the send was -0.02 and -0.09 dB, and the tail falls from 4.1e-2 at
+  2 s to 7.4e-9 at 20 s in the test that holds the 60 dB.
+- The first passes of the network are sparse, so the first echoes of the tail in an impulse
+  response are as loud as the direct sound before the lines fill in, which the picture shows.
+
+The picture is `scripts/impulse_response.py` drawn from the capture test's samples, a plaster box
+room with the listener 5.7 m from the source, whose energy falls 49 dB a second. It is the README's
+capture and the one reading of this item.

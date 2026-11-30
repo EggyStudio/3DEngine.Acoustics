@@ -30,8 +30,15 @@ namespace Acoustics;
 /// convex room. The area is not summed from the angles at which the rays meet the walls, because
 /// the grazing rays of a long room weigh too much in it for a few hundred of them to hold.
 /// </para>
+/// <para>
+/// The rays may be traced in slices, a share of the fan on each call, with the histogram added to
+/// as they come and the room read from it when the last slice is in. A ray's bounces are seeded by
+/// its index, so the slices add up to the room one whole trace gives. Each slice is cast from the
+/// listener where it then stands, so a listener that moves across the sixteen slices gives a room
+/// read from rays that began at different places.
+/// </para>
 /// </remarks>
-internal static class RoomTrace
+internal sealed class RoomTrace
 {
     /// <summary>The seconds a ray is followed to.</summary>
     internal const float MaxTime = 10f;
@@ -60,11 +67,55 @@ internal static class RoomTrace
     internal readonly record struct Balance(
         BandValues Surfaces, BandValues Air, BandValues Escaped, BandValues Carried);
 
+    private readonly double[] _histogram = new double[BandValues.Count * Bins];
+    private readonly double[] _absorbed = new double[BandValues.Count];
+    private readonly double[] _taken = new double[BandValues.Count];
+    private readonly double[] _thinned = new double[BandValues.Count];
+    private readonly double[] _left = new double[BandValues.Count];
+    private readonly double[] _kept = new double[BandValues.Count];
+    private long _bounces;
+    private long _segments;
+    private double _volumeSum;
+    private double _segmentSum;
+    private double _firstSum;
+    private int _escaped;
+    private float _nearest = float.PositiveInfinity;
+
     /// <summary>Traces the room from a point with the given rays.</summary>
     internal static Room Run(IAcousticWorld world, Vector3 origin, AcousticSurfaces surfaces,
         Air air, float skin, Vector3[] directions, out Balance balance)
     {
-        var rays = directions.Length;
+        var trace = new RoomTrace();
+        trace.Add(world, origin, surfaces, air, skin, directions, 0, directions.Length);
+        return trace.Finish(air, directions.Length, out balance);
+    }
+
+    /// <summary>Forgets the rays added, to begin a trace again.</summary>
+    internal void Clear()
+    {
+        Array.Clear(_histogram);
+        Array.Clear(_absorbed);
+        Array.Clear(_taken);
+        Array.Clear(_thinned);
+        Array.Clear(_left);
+        Array.Clear(_kept);
+        _bounces = _segments = 0;
+        _volumeSum = _segmentSum = _firstSum = 0.0;
+        _escaped = 0;
+        _nearest = float.PositiveInfinity;
+    }
+
+    /// <summary>
+    /// Follows the rays from <paramref name="first"/> up to <paramref name="end"/> of the
+    /// directions and adds what they find to the sums of this trace.
+    /// </summary>
+    /// <remarks>
+    /// A ray's bounces are seeded by its index in the fan, so the same rays added in slices at
+    /// different times, from the same place, give the numbers of the whole trace.
+    /// </remarks>
+    internal void Add(IAcousticWorld world, Vector3 origin, AcousticSurfaces surfaces, Air air,
+        float skin, Vector3[] directions, int first, int end)
+    {
         var speed = air.SpeedOfSound;
         var attenuation = air.Attenuation(1f);
         var loss = new float[BandValues.Count];
@@ -76,19 +127,15 @@ internal static class RoomTrace
             step[band] = MathF.Exp(-loss[band] * speed * BinSeconds);
         }
 
-        var histogram = new double[BandValues.Count * Bins];
-        var absorbed = new double[BandValues.Count];
+        var histogram = _histogram;
+        var absorbed = _absorbed;
         var energy = new float[BandValues.Count];
-        var taken = new double[BandValues.Count];
-        var thinned = new double[BandValues.Count];
-        var left = new double[BandValues.Count];
-        var kept = new double[BandValues.Count];
-        long bounces = 0, segments = 0;
-        double volumeSum = 0.0, segmentSum = 0.0, firstSum = 0.0;
-        var escaped = 0;
-        var nearest = float.PositiveInfinity;
+        var taken = _taken;
+        var thinned = _thinned;
+        var left = _left;
+        var kept = _kept;
 
-        for (var ray = 0; ray < rays; ray++)
+        for (var ray = first; ray < end; ray++)
         {
             var state = ((uint)(ray + 1) * 2654435761u) | 1u;
             var position = origin;
@@ -101,7 +148,7 @@ internal static class RoomTrace
             {
                 if (!world.Cast(position, direction, Reach, out var hit))
                 {
-                    if (count == 0) escaped++;
+                    if (count == 0) _escaped++;
                     for (var band = 0; band < energy.Length; band++) left[band] += energy[band];
                     break;
                 }
@@ -117,14 +164,14 @@ internal static class RoomTrace
 
                 if (count == 0)
                 {
-                    volumeSum += (double)hit.Distance * hit.Distance * hit.Distance;
-                    firstSum += hit.Distance;
-                    nearest = MathF.Min(nearest, hit.Distance);
+                    _volumeSum += (double)hit.Distance * hit.Distance * hit.Distance;
+                    _firstSum += hit.Distance;
+                    _nearest = MathF.Min(_nearest, hit.Distance);
                 }
                 else
                 {
-                    segmentSum += hit.Distance;
-                    segments++;
+                    _segmentSum += hit.Distance;
+                    _segments++;
                 }
 
                 var surface = surfaces.Get(hit.Surface);
@@ -137,7 +184,7 @@ internal static class RoomTrace
                     strongest = MathF.Max(strongest, energy[band]);
                 }
 
-                bounces++;
+                _bounces++;
                 count++;
                 if (time >= MaxTime || strongest < Floor || count >= MaxBounces)
                 {
@@ -151,6 +198,26 @@ internal static class RoomTrace
                 position = hit.Point + hit.Normal * skin;
             }
         }
+    }
+
+    /// <summary>The room the rays added so far describe, which stand for the
+    /// <paramref name="rays"/> of a whole fan.</summary>
+    internal Room Finish(Air air, int rays, out Balance balance)
+    {
+        var speed = air.SpeedOfSound;
+        var histogram = _histogram;
+        var absorbed = _absorbed;
+        var bounces = _bounces;
+        var segments = _segments;
+        var volumeSum = _volumeSum;
+        var segmentSum = _segmentSum;
+        var firstSum = _firstSum;
+        var escaped = _escaped;
+        var nearest = _nearest;
+        var taken = _taken;
+        var thinned = _thinned;
+        var left = _left;
+        var kept = _kept;
 
         balance = new Balance(Bands(taken), Bands(thinned), Bands(left), Bands(kept));
         var hits = rays - escaped;

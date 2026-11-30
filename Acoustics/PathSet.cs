@@ -26,8 +26,13 @@ public sealed class PathSet
     /// </summary>
     public float Occlusion { get; private set; }
 
+    /// <summary>How many answers the set has been given, so a renderer reads one that has not
+    /// changed once.</summary>
+    internal int Version { get; private set; }
+
     internal void Clear(BandValues send, float occlusion)
     {
+        Version++;
         _paths.Clear();
         Send = send;
         Occlusion = occlusion;

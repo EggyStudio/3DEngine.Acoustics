@@ -54,20 +54,50 @@ public sealed class TickTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_Fan_Is_Cast_On_A_Tick_And_The_Room_On_One_Tick_In_Sixteen()
+    public void The_Fan_Is_Cast_On_A_Tick_And_The_Room_In_Slices_Of_Sixteen()
     {
         var propagation = new Propagation(Plain());
         var world = Hall();
         var rooms = new List<int>();
-        for (var frame = 0; frame < 4 * 17; frame++)
+        for (var frame = 0; frame < 4 * 18; frame++)
         {
             propagation.Update(world, Ears(Hear), [At(1, new Vector3(1f, 0f, 0f))], 0.016f);
             var cost = propagation.Cost;
             Assert.Equal(frame % 4 == 0 ? propagation.FanRays : 0, cost.Fan);
-            if (cost.Room > 0) rooms.Add(frame);
+            rooms.Add(cost.Room);
         }
 
-        Assert.Equal([0, 64], rooms);
+        // The first tick traces the whole room so there is one to hear. Every tick after it adds a
+        // sixteenth, counted in casts, so none pays more than a tenth of the first.
+        var slices = Enumerable.Range(1, 16).Select(tick => rooms[tick * 4]).ToArray();
+        Assert.True(rooms[0] > 0);
+        Assert.All(slices, slice => Assert.InRange(slice, rooms[0] / 32, rooms[0] / 10));
+        Assert.InRange(slices.Sum(), rooms[0] * 0.8, rooms[0] * 1.2);
+        Assert.All(rooms.Where((_, frame) => frame % 4 != 0), room => Assert.Equal(0, room));
+    }
+
+    [Fact]
+    public void The_Sixteen_Slices_Add_Up_To_The_Room_That_One_Whole_Trace_Gives()
+    {
+        var whole = new Propagation(Plain()) { RoomTicks = 1 };
+        var sliced = new Propagation(Plain()) { RoomTicks = 16 };
+        var world = Hall();
+        for (var frame = 0; frame < 4 * 18; frame++)
+        {
+            whole.Update(world, Ears(Hear), [], 0.016f);
+            sliced.Update(world, Ears(Hear), [], 0.016f);
+        }
+
+        // The same rays, in another order of summing, so the figures agree to rounding.
+        Assert.True(whole.Room.Volume > 0f);
+        Assert.Equal(whole.Room.Volume, sliced.Room.Volume, 3);
+        Assert.Equal(whole.Room.MeanFreePath, sliced.Room.MeanFreePath, 3);
+        Assert.Equal(whole.Room.PreDelay, sliced.Room.PreDelay, 4);
+        for (var band = 0; band < Materials.BandValues.Count; band++)
+        {
+            Assert.Equal(whole.Room.DecayTime[band], sliced.Room.DecayTime[band], 3);
+            Assert.Equal(whole.Room.Level[band], sliced.Room.Level[band], 3);
+        }
     }
 
     [Fact]
@@ -292,7 +322,20 @@ public sealed class TickTests(ITestOutputHelper output)
         var cold = Time(new Propagation(Plain()) { TickFrames = 1, RayBudget = int.MaxValue, RoomRays = 0 }, sources, 0, c => c.Sources);
         var steady = Time(new Propagation(Plain()) { TickFrames = 1, RoomRays = 0 }, sources, 50, c => c.Sources);
 
+        // The room in slices of sixteen, the first tick that traces it whole left out, and the
+        // slowest of the ticks after it.
+        var sliced = new Propagation(Plain()) { TickFrames = 1, EchoOrder = 0 };
+        sliced.Update(world, Ears(Vector3.Zero), [], 0.016f);
+        var slowest = 0.0;
+        for (var i = 0; i < 64; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            sliced.Update(world, Ears(Vector3.Zero), [], 0.016f);
+            slowest = Math.Max(slowest, watch.Elapsed.TotalMilliseconds);
+        }
+
         output.WriteLine($"fan {fan.Rays} rays {fan.Ms:F2} ms; room {room.Rays} rays {room.Ms:F1} ms; "
+            + $"room in sixteen slices, slowest tick {slowest:F1} ms; "
             + $"32 sources found at once {cold.ColdRays} rays {cold.ColdMs:F1} ms; "
             + $"32 sources at a budget of 1024 {steady.Rays} rays {steady.Ms:F2} ms an update");
         Assert.Equal(128, fan.Rays);

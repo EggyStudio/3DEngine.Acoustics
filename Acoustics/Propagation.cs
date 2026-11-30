@@ -49,6 +49,9 @@ public sealed class Propagation
     private int _tickFrames = 4;
     private int _rayBudget = 1024;
     private int _roomTicks = 16;
+    private readonly RoomTrace _trace = new();
+    private int _slice;
+    private bool _roomReady;
     private float _echoMove = 0.05f;
     private float _echoTurn = 2f;
     private readonly CountedWorld _counter = new();
@@ -171,6 +174,7 @@ public sealed class Propagation
             if (value == _roomRays) return;
             _roomRays = value;
             _roomFan = Echoes.Directions(value);
+            _roomReady = false;
         }
     }
 
@@ -201,17 +205,28 @@ public sealed class Propagation
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The budget is at least one ray.");
     }
 
-    /// <summary>The ticks between two traces of the room, from 1 to 1024.</summary>
+    /// <summary>The ticks one trace of the room is spread over, from 1 to 1024.</summary>
     /// <remarks>
     /// A room changes more slowly than a source does, and its trace costs the most of any part, so
-    /// it runs on one tick in sixteen by default. The first tick traces it.
+    /// its rays are cut into this many slices, one a tick, and summed into the room at the last. A
+    /// tick then costs a sixteenth of the rays at the default, and the room lags a change of the
+    /// world by up to this many ticks. The first tick traces the whole room, once, since there is
+    /// nothing to hear from until it has. A change of <see cref="RoomRays"/> or of this count
+    /// begins again with a whole trace. The listener's place at each slice is where its rays
+    /// begin, so a listener that moves quickly across a wall within the sixteen ticks is read as
+    /// in both rooms.
     /// </remarks>
     public int RoomTicks
     {
         get => _roomTicks;
-        set => _roomTicks = value is >= 1 and <= 1024
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The room is traced every 1 to 1024 ticks.");
+        set
+        {
+            if (value is < 1 or > 1024)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The room is traced every 1 to 1024 ticks.");
+            if (value == _roomTicks) return;
+            _roomTicks = value;
+            _roomReady = false;
+        }
     }
 
     /// <summary>The meters the listener or a source may move before its echoes are found again,
@@ -278,16 +293,38 @@ public sealed class Propagation
             _signature = Signature(_planes);
             fan = _counter.Count;
 
-            if (_ticks++ % _roomTicks == 0)
+            _ticks++;
+            _counter.Count = 0;
+            if (_roomRays <= 0)
             {
+                Room = default;
+                _roomReady = true;
+            }
+            else if (!_roomReady)
+            {
+                // With no room yet there is nothing to slice from, so the first tick traces it
+                // whole, once.
+                Room = RoomTrace.Run(_counter, listener.Position, Surfaces, Air, _skin, _roomFan, out _);
+                _roomReady = true;
+                _slice = 0;
                 _epoch++;
-                _counter.Count = 0;
-                Room = _roomRays > 0
-                    ? RoomTrace.Run(_counter, listener.Position, Surfaces, Air, _skin, _roomFan, out _)
-                    : default;
-                room = _counter.Count;
+            }
+            else
+            {
+                // A slice of the rays a tick, summed into one trace that is read at the last.
+                if (_slice == 0) _trace.Clear();
+                var first = (int)((long)_slice * _roomFan.Length / _roomTicks);
+                var end = (int)((long)(_slice + 1) * _roomFan.Length / _roomTicks);
+                _trace.Add(_counter, listener.Position, Surfaces, Air, _skin, _roomFan, first, end);
+                if (++_slice >= _roomTicks)
+                {
+                    Room = _trace.Finish(Air, _roomFan.Length, out _);
+                    _slice = 0;
+                    _epoch++;
+                }
             }
 
+            room = _counter.Count;
             foreach (var state in _states.Values) state.Due = true;
         }
 

@@ -1,0 +1,1 @@
+2026-11-30-item-7-impulse.webp | The impulse response of a plaster box room as the renderer gives it at 48000 samples a second, an impulse sent from 5.7 meters, the first 300 ms from 5 ms before the direct sound above and the energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2 seconds.
