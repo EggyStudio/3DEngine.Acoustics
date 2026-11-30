@@ -14,7 +14,8 @@ namespace Acoustics;
 /// </para>
 /// <para>
 /// Every vertex is at least the clearance from a surface, so the rays of the path do not graze the
-/// one they bend round.
+/// one they bend round, and every leg is clear of surfaces, so a path that cannot be made so is
+/// not returned.
 /// </para>
 /// </remarks>
 internal static class EdgeSearch
@@ -70,6 +71,8 @@ internal static class EdgeSearch
             if (!moved) break;
         }
 
+        Tighten(world, field, path, clearance);
+
         // A vertex that no surface holds is dropped where its neighbors see each other, and
         // otherwise let fall to the surface it was cast past. This comes after the polish, which
         // would carry it back to where the path is a little shorter.
@@ -78,6 +81,10 @@ internal static class EdgeSearch
         for (var i = 1; i < path.Count - 1; i++) settled |= Settle(world, field, path, i, clearance);
         if (settled) Shorten(world, field, path, clearance);
 
+        // A leg a surface crosses is no part of a path. The coarse steps are traced, so this holds
+        // where the field and the world agree, and where they do not the host is given none.
+        for (var i = 1; i < path.Count; i++)
+            if (!Clear(world, path[i - 1], path[i])) return null;
         return path;
     }
 
@@ -180,8 +187,10 @@ internal static class EdgeSearch
         var count = nx * ny * nz;
         var free = new sbyte[count];
         var cost = new float[count];
+        var far = new float[count];
         var parent = new int[count];
         Array.Fill(cost, float.PositiveInfinity);
+        Array.Fill(far, float.NaN);
 
         var startIndex = Index(start.X, start.Y, start.Z);
         var goalIndex = Index(goal.X, goal.Y, goal.Z);
@@ -192,10 +201,16 @@ internal static class EdgeSearch
         var open = new PriorityQueue<int, float>();
         open.Enqueue(startIndex, (goalCenter - Center(start.X, start.Y, start.Z)).Length());
 
+        // The distance of a cell center is read once, since each cell is a neighbor of twenty-six.
+        float Far(int index, Vector3 center)
+        {
+            if (float.IsNaN(far[index])) far[index] = field.Distance(center);
+            return far[index];
+        }
+
         bool Free(int index, Vector3 center)
         {
-            if (free[index] == 0)
-                free[index] = (sbyte)(field.Distance(center) >= clearance ? 1 : 2);
+            if (free[index] == 0) free[index] = (sbyte)(Far(index, center) >= clearance ? 1 : 2);
             return free[index] == 1;
         }
 
@@ -218,10 +233,12 @@ internal static class EdgeSearch
                 var there = Center(x, y, z);
                 if (!Free(index, there)) continue;
 
-                // A wall thinner than a cell could lie between two free centers, so the middle
-                // of the step is read as well.
-                if (index != goalIndex && field.Distance((here + there) * 0.5f) < clearance)
-                    continue;
+                // A wall thinner than a cell could lie anywhere between two free centers, so the
+                // whole step is traced.
+                var kept = index == goalIndex ? 0f : 0.5f * clearance;
+                var step = (there - here).Length();
+                var between = (Far(current, here) + Far(index, there) - step) * 0.5f;
+                if (between <= kept && !Open(field, here, there, kept)) continue;
                 var through = cost[current] + (there - here).Length();
                 if (through >= cost[index]) continue;
                 cost[index] = through;
@@ -231,6 +248,24 @@ internal static class EdgeSearch
         }
 
         return null;
+    }
+
+    // Whether a step keeps the given distance from every surface, found by sphere tracing. Each
+    // stride is the distance less the one kept, and at least that one, so no surface is passed
+    // unseen and a wall thinner than a cell is met where the trace falls on it.
+    private static bool Open(IAcousticField field, Vector3 from, Vector3 to, float kept)
+    {
+        var line = to - from;
+        var length = line.Length();
+        var floor = MathF.Max(kept, 1e-3f);
+        for (var at = 0f; at < length;)
+        {
+            var distance = field.Distance(from + line * (at / length));
+            if (distance <= kept) return false;
+            at += MathF.Max(distance - kept, floor);
+        }
+
+        return true;
     }
 
     private static List<Vector3> Collect(int[] parent, int goal, Vector3 from, Vector3 to,
@@ -276,6 +311,53 @@ internal static class EdgeSearch
                 || (Clear(world, path[i - 1], path[i + 1])
                     && Deficit(field, path[i - 1], path[i + 1], clearance) <= 0f))
                 path.RemoveAt(i);
+    }
+
+    // Adds a vertex where a leg grazes a surface, lifted off it to the clearance, and keeps it
+    // where the path polished about it comes out shorter. The pull drops vertices and never adds
+    // one, so a single vertex left between two edges, whose legs each pass one, is split into the
+    // two that hold the path taut.
+    private static void Tighten(IAcousticWorld world, IAcousticField field, List<Vector3> path,
+        float clearance)
+    {
+        for (var round = 0; round < MaxPasses; round++)
+        {
+            var kept = false;
+            for (var leg = 0; leg < path.Count - 1 && !kept; leg++)
+            {
+                var near = Nearest(field, path[leg], path[leg + 1]);
+                var distance = field.Distance(near);
+                var gradient = Gradient(field, near);
+                if (distance >= clearance || gradient.LengthSquared() <= 0f) continue;
+
+                // A leg that comes nearest a surface at its own vertex bends round it there.
+                if (Vector3.Distance(near, path[leg]) < clearance
+                    || Vector3.Distance(near, path[leg + 1]) < clearance) continue;
+                var lifted = near + gradient * (clearance - distance);
+                if (!Clear(world, path[leg], lifted) || !Clear(world, lifted, path[leg + 1])) continue;
+
+                var trial = new List<Vector3>(path);
+                trial.Insert(leg + 1, lifted);
+                for (var turn = 0; turn < 2; turn++)
+                    for (var i = Math.Max(1, leg); i <= Math.Min(leg + 2, trial.Count - 2); i++)
+                        Polish(world, field, trial, i, clearance);
+                if (Total(field, trial, clearance) >= Total(field, path, clearance) - 1e-3f) continue;
+                path.Clear();
+                path.AddRange(trial);
+                kept = true;
+            }
+
+            if (!kept) return;
+        }
+    }
+
+    private static float Total(IAcousticField field, List<Vector3> path, float clearance)
+    {
+        var total = 0f;
+        for (var i = 1; i < path.Count; i++)
+            total += Vector3.Distance(path[i - 1], path[i])
+                + 10f * Deficit(field, path[i - 1], path[i], clearance);
+        return total;
     }
 
     // Drops a vertex that is more than a few clearances from every surface when its neighbors see

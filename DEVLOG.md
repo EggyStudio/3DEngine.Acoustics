@@ -15,6 +15,8 @@ energy of every 20 ms below, falling about 49 dB a second, which is 60 dB in 1.2
 
 Commits that day
 
+- `cf0f424` The path finder drops a vertex no surface holds or lets it fall to the corner the path
+  bends round, so every vertex of a taut path lies within four clearances of a surface.
 - `74db722` The speakers are a layout of stereo, a ring or a sphere that pans a sound by its
   direction with its power kept, and the listener turns the host's axes into its own.
 - `0880a72` The renderer plays a source through each path with gliding delays and band filters, adds

@@ -216,40 +216,78 @@ public sealed class DiffractionTests
         Assert.NotEqual(path.Key, Diffracted(different.Find(1)!).Key);
     }
 
-    [Fact]
-    public void Every_Vertex_Of_A_Taut_Path_Lies_Within_A_Few_Clearances_Of_A_Surface()
+    // The places of a half-meter lattice a straight line to the source does not reach, read for
+    // the taut path to each. It gives the number of places, the number with no path and the most
+    // any vertex lies from a surface, and a leg a surface crosses fails the test where it is
+    // found.
+    private static (int Places, int None, float Farthest) Scan(UnionField field, Vector3 from,
+        Vector3 low, Vector3 high)
     {
-        // A vertex no surface holds costs the path no length, and still names a surface the path
-        // does not bend round, so the key of the path would be wrong. The bound is four clearances,
-        // since a single vertex over a slab sits a little above its top, as the slab's test allows.
+        var world = new FieldCaster(field, field.SurfaceAt);
+        var targets = new List<Vector3>();
+        for (var x = low.X; x <= high.X; x += 0.5f)
+        for (var y = low.Y; y <= high.Y; y += 0.5f)
+        for (var z = low.Z; z <= high.Z; z += 0.5f)
+        {
+            var to = new Vector3(x, y, z);
+            if (field.Distance(to) >= 0.2f && !EdgeSearch.Clear(world, from, to)) targets.Add(to);
+        }
+
+        var none = 0;
+        var farthest = 0f;
+        Parallel.ForEach(targets, to =>
+        {
+            var path = EdgeSearch.Taut(world, field, from, to, Clearance, 0.25f);
+            if (path is null)
+            {
+                Interlocked.Increment(ref none);
+                return;
+            }
+
+            for (var k = 1; k < path.Count; k++)
+                Assert.True(EdgeSearch.Clear(world, path[k - 1], path[k]),
+                    $"Leg {k} of {from} to {to} crosses a surface.");
+            lock (targets)
+                for (var i = 1; i < path.Count - 1; i++)
+                    farthest = Math.Max(farthest, field.Distance(path[i]));
+        });
+        return (targets.Count, none, farthest);
+    }
+
+    [Fact]
+    public void Every_Leg_Of_A_Taut_Path_Is_Clear_And_Every_Vertex_Lies_Within_A_Few_Clearances_Of_A_Surface()
+    {
+        // A wall thinner than a cell lies between two free cell centers wherever the coarse path
+        // steps over it, so each leg of each path is cast along. A vertex no surface holds costs
+        // the path no length and still names a surface the path does not bend round, so the key
+        // of the path would be wrong. The bound is four clearances, since a single vertex over a
+        // slab sits a little above its top, as the slab's test allows.
         var slab = new UnionField().Add(new Vector3(-0.1f, -50f, -50f), new Vector3(0.1f, 3f, 50f), 1);
         var walls = new UnionField()
             .Add(new Vector3(-1.01f, -50f, -50f), new Vector3(-0.99f, 50f, 2f), 1)
             .Add(new Vector3(0.99f, -50f, -2f), new Vector3(1.01f, 50f, 50f), 2);
-        var read = 0;
-        foreach (var (field, from) in new[] { (slab, new Vector3(-3f, 1f, 0f)), (walls, new Vector3(-3f, 0f, 0f)) })
-        {
-            var world = new FieldCaster(field, field.SurfaceAt);
-            for (var x = 1f; x <= 5f; x += 1f)
-            for (var y = -1f; y <= 4f; y += 1f)
-            for (var z = -3f; z <= 3f; z += 1f)
-            {
-                var to = new Vector3(x, y, z);
-                if (field.Distance(to) < 0.2f || EdgeSearch.Clear(world, from, to)) continue;
-                var path = EdgeSearch.Taut(world, field, from, to, Clearance, 0.25f);
-                if (path is null) continue;
+        var block = new UnionField().Add(new Vector3(-1f, -1f, -1f), new Vector3(1f, 1f, 1f), 1);
 
-                // Only a path whose legs are all clear is read.
-                if (Enumerable.Range(0, path.Count - 1).Any(k => !EdgeSearch.Clear(world, path[k], path[k + 1])))
-                    continue;
-                read++;
-                for (var i = 1; i < path.Count - 1; i++)
-                    Assert.True(field.Distance(path[i]) <= 4f * Clearance,
-                        $"Vertex {i} of {from} to {to} is {field.Distance(path[i])} from a surface.");
-            }
-        }
+        var two = Scan(walls, new Vector3(-3f, 0f, 0f), new Vector3(1f, -1f, -3f), new Vector3(5f, 4f, 3f));
+        var over = Scan(slab, new Vector3(-3f, 1f, 0f), new Vector3(1f, -1f, -3f), new Vector3(5f, 4f, 3f));
+        var round = Scan(block, new Vector3(-3f, 0f, 0f), new Vector3(1.5f, -2f, -2f), new Vector3(4f, 2f, 2f));
 
-        Assert.True(read > 100);
+        Assert.True(two.Places > 1100 && over.Places > 1200 && round.Places > 400);
+        Assert.True(two.None <= 2 && over.None <= 7 && round.None == 0, $"{two} {over} {round}");
+        Assert.True(Math.Max(two.Farthest, Math.Max(over.Farthest, round.Farthest)) <= 4f * Clearance,
+            $"{two} {over} {round}");
+    }
+
+    [Fact]
+    public void A_Path_Whose_Leg_The_World_Blocks_Is_Not_Returned()
+    {
+        // The field shows nothing where the world has a wall, as a host whose two disagree would,
+        // so the coarse path crosses it and the finder gives none.
+        var empty = new UnionField().Add(new Vector3(40f, 40f, 40f), new Vector3(41f, 41f, 41f), 1);
+        var wall = new UnionField().Add(new Vector3(-0.1f, -50f, -50f), new Vector3(0.1f, 50f, 50f), 1);
+        var world = new FieldCaster(wall, wall.SurfaceAt);
+        Assert.Null(EdgeSearch.Taut(world, empty, new Vector3(-3f, 0f, 0f), new Vector3(3f, 0f, 0f),
+            Clearance, 0.25f));
     }
 
     [Fact]

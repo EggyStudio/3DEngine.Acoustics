@@ -68,7 +68,10 @@ part at a time, the way a sound travels first.
     closed form held 2 to 3.5 dB under it, the attribution corrected. One reading left open under
     this item, for its own commit after item 8: for some listener places the path keeps a loose
     extra vertex away from any surface, which costs no length and keeps the key, and the path finder
-    should drop a vertex that no surface holds.
+    should drop a vertex that no surface holds. The loose vertex is closed in cf0f424, pushed at
+    21:06, 134 tests, the finder dropping a vertex no surface holds or letting it fall to the corner
+    within three clearances, a scan holding every vertex to four clearances where before the worst
+    stood 1.07 m off the slab and 1.35 m off the two walls. The scan found a second fault, item 9.
 
 6. **The early echoes and the tail, two commits.** First the echoes, the listener's shared fan, the
     image-source mirroring to the second order, each bounce charged by its absorption and its
@@ -120,6 +123,17 @@ part at a time, the way a sound travels first.
     dB on six rings, a sphere's hole under the layout keeping power but not continuous at its edge
     as the Reply says. The second commit, the ears, is held on the choice of set above this review
     and nothing of it is written.
+
+9. **A diffracted path never crosses a surface, one commit.** Found on 2026-11-30 by item 5's scan.
+    With two thin offset walls, 409 of 1,165 scanned listener places give a path with a leg that
+    crosses a wall, the same before cf0f424, so the scan reads only paths whose legs are all clear.
+    A path whose leg is blocked is no path; the finder either bends it round the wall it crosses,
+    adding the vertex the coarse path through the field missed, or gives the transmitted path alone
+    where no bend exists within the reach. The commit reads why the taut pull crosses a thin wall
+    the field holds (a cell coarser than the wall, or a pull that tests the ray's ends and not its
+    length), mends that cause, and the scan holds every leg of every path clear at all 1,165 places
+    and on the slab and the box, with the count of places that fall to the transmitted path alone in
+    the Reply and the cost of the finder before and after.
 
 ## Verdicts
 
@@ -777,3 +791,35 @@ The reading left open under item 5, the loose vertex, which `EdgeSearch.Taut` cl
 - A second fault turned up and is left open. With the two thin offset walls, 409 of 1165 scanned
   places give a path with a blocked leg, which crosses a wall. It is the same with the code
   before this commit, and the test reads only paths whose legs are all clear.
+
+Item 9, a diffracted path never crosses a surface.
+
+- The cause was the coarse path. A step from one free cell center to the next was tested at its
+  middle only, so a wall of 0.02 m that crossed a 0.25 m step off its middle was never met, and the
+  pull then kept the steps between neighboring cells without a ray, so the legs it left crossed the
+  wall. On a meter lattice the coarse path alone crossed a wall in 78 of 174 places, and the
+  pull and the later stages kept every one of those that the polish could not move. A pull that tests whole rays was not the fault.
+- Each step is traced along its length by the field's distance, striding by the distance less
+  half the clearance and at least that, so no surface is passed unseen, and a step whose two ends
+  are far enough from a surface for no wall to fit between them is not traced. The distance of a
+  cell is read once and kept, which pays for the trace.
+- A bend the coarse path missed needs no vertex added for the wall, since the path does not
+  cross one. The scan showed a second fault of the same kind, a path whose single vertex stands
+  for two edges, each leg passing one, 0.36 m off a box. The pull only drops vertices, so a new
+  step, `Tighten`, inserts a vertex where a leg comes within a clearance of a surface away from its
+  own vertices, polishes the vertices about it, and keeps it where the path is shorter.
+- Where the finder still ends with a leg a surface crosses, which only a world and a field that
+  disagree can give, it returns none, so the host has the transmitted path alone.
+- The test holds every leg clear and every vertex within four clearances of a surface at every
+  half-meter place with no straight line to the source, 1,166 on the two offset walls, 1,274 on
+  the slab and 486 round a solid box of two meters. The places with no path, which fall to the
+  transmitted path alone, are 2 of 1,166 on the walls, both behind the right wall at z = 3 where
+  the way round lies past the grid's reach, 7 of 1,274 on the slab, as before, and 0 of 486 round
+  the box. A hollow closed room, which no path can enter, gives none at all 343 places. A second
+  test gives a field that shows no wall where the world has one, and the finder returns none.
+- The finder's cost, in seconds over those places taken one at a time, with the code of cf0f424
+  and with this change. The walls were 100.8 and 102.6, the slab 22.4 and 27.2, the box 3.8 and
+  6.9, and the closed room 69.4 and 20.2. The walls cost the same with 409 more places
+  carrying paths of full length. The box and the slab cost more for the vertex `Tighten` adds, and
+  the room costs less since a cell's distance is read once. The test runs the places on all cores
+  and takes 17 s of the suite.
