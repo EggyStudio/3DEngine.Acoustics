@@ -43,6 +43,56 @@ part at a time, the way a sound travels first.
     pictures on white ground, and what remains for a listener's ear to judge. Sounds of contact,
     made sources and weather are named with their order and left for later items.
 
+4. **The surface and the direct path, one commit after Materials' item 5 lands.** The shapes of the
+    design Reply as code, the world and field interfaces, the hit, the listener, the source, the
+    surface and its table, the path, the path set and the room, `BandValues` taken from Materials at
+    `modules/Materials` pinned to the commit that gives it, `Air` from ISO 9613-1 with the speed of
+    sound and the absorption by band at a temperature, humidity and pressure, `FieldCaster` sphere
+    tracing a field to a cast, and `Propagation.Update` giving each source its direct or transmitted
+    path, the spreading, the air and each wall crossed by its reduction index scaled to the ray's
+    thickness or by the mass law from its density. Tests hold the air's table against the standard's
+    figures, the five walls' loss within 5 dB a band and 6 dB more for a doubled thickness, the
+    thickness read from a closed solid against a single face, and a test host with a box of six
+    quads and no engine.
+
+5. **The bending round an edge, one commit.** The diffracted path as the Reply has it, the coarse
+    path across the field's free cells pulled taut with rays, the vertices offset by a clearance,
+    the loss by the Fresnel number through the Kurze and Anderson form, the Reply's attribution
+    corrected from Maekawa to it, and the arrival at the last vertex; the fallback from rays alone
+    where no field is given, one edge. Tests hold the loss against the half-plane integral within 1
+    dB for N from 0.2 under to 10, the arrival at the edge, a source round one corner and round two,
+    and the path's key stable as the listener moves.
+
+6. **The early echoes and the tail, two commits.** First the echoes, the listener's shared fan, the
+    image-source mirroring to the second order, each bounce charged by its absorption and its
+    scattering share sent to the room, paths within 0.3 ms merged, with the test listing Allen and
+    Berkley's six and twelve images for a box exactly. Second the room, 512 rays followed to 60 dB
+    down or two seconds, Schroeder's backward integration and the slope from 5 to 25 dB below the
+    start, the mean free path, the volume and area from it, the openness, and the send per source,
+    with the test against Eyring and Sabine within 10 percent a band for a small room, a hall and a
+    corridor and the energy's bound in every band.
+
+7. **The ticks and the renderer, two commits.** First the ticks, the budget of rays a frame, the
+    sources taking turns by loudness and movement, a source's echoes reused within 5 cm and 2
+    degrees, the room on a tick in sixteen, and the benchmark giving each part's rays and its time
+    on the machine as a line in the Reply. Second the renderer for a host without a mixer, each path
+    a delay line under its key gliding at the closing speed with Hermite interpolation, 20 ms fades,
+    gains interpolated in decibels with the filter redesigned every 64 samples, the eight-line
+    feedback delay network with its Householder matrix and per-band decay filters, the crossfade to
+    a second network past a quarter of volume, and the key's rule for a swapped plane; with the
+    click test, a swept source, a listener walking out and a wall appearing, rendered and bounded by
+    the unchanged sound's own step, and the first impulse response picture as the README's capture.
+
+8. **The spatializing, two commits.** First the speakers, the layout, vector-based amplitude panning
+    over a ring's pair and a sphere's triangle and the constant-power stereo pan, with the test that
+    a source swept round a ring keeps its power within 0.1 dB. Second the ears, the flat file of
+    directions and responses the script under `scripts/` writes from a SOFA file, the three
+    directions about a path mixed with the delay removed and the interaural delay put back as a
+    fractional delay, the strongest 16 paths with a filter of their own and the rest with the tail
+    over the fixed bed of twelve, the test of interaural time and level against the set's own
+    figures, and the set itself only once the choice of set is made above this review and its
+    license read and kept beside the file.
+
 ## Verdicts
 
 No verdict is open.
@@ -352,3 +402,47 @@ renderer here and none changes the surface above.
    own item.
 3. **`Mass` and `Size` in the contact record,** two fields beyond the item's list.
 4. **One tail,** the listener's room, with the source's room coupled in a later item.
+
+Item 4's Reply, the way a sound travels through walls, with the pin on `modules/Materials` at
+`8657bed`. The shapes of the design are code, `Air` is ISO 9613-1, `FieldCaster` sphere traces a
+field, and `Propagation.Update` gives each source a direct or a transmitted path with spreading,
+air and each wall's loss.
+
+**The walls.** Two walls stand in `PublishedReduction.Rows`, the gypsum stud wall and the slotted
+concrete block wall, and the walls' test reads them from there and builds a slab of each row's
+thickness. The three the design named beyond them, glass, a timber door and hollow brick, lacked a
+free source for a table by band, and Materials gave no row for them, so none is tested. The sources
+give no 8,000 Hz figure, so the test fills that band with the 4,000 Hz value to make the eight
+numbers a band value needs and asserts only the bands a row gives. Each given band's loss is held
+within 5 dB of the row, and a doubled thickness adds 6.02 dB within 0.1 dB, on a surface of one
+measured thickness. The mass law is held to its own formula where a surface has no measurement. A
+hollow wall is not a mass-law wall, per Materials' remarks, so a host gives it the thickness it was
+measured at and no other.
+
+**The thickness** is read from a closed solid as the distance between the hit that enters and the
+hit that leaves with `FromInside`, and from a wall that is one face as its `Thickness`. The tests
+give the same loss from a slab and from a face of the same thickness, a box of six faces charging
+the two it is crossed by, and two walls in a row adding.
+
+**The air check.** The formula is held to the printed table of Harris, "Absorption of Sound in Air
+versus Humidity and Temperature", NASA CR-647, Columbia University, January 1967, Appendix I, the
+column of decibels per 100 meters, at the printed pages 87, 90 and 94 for 0 degrees, 115, 118 and
+122 for 10 and 143, 146 and 150 for 20 (the PDF's pages are six more). It is read at 2, 4 and 8 kHz
+in that order, 20, 50 and 80 percent humidity, 27 figures, which are the frequencies the paper
+measured. Its figures at 125 to
+1,000 Hz are extrapolated, 63 Hz is absent, and 30 degrees is outside its measured range of -0.5 to
+25.1 degrees, so none of those is held to it. The formula's ratio to the table runs 0.70 to 1.30
+over the 27, and the test holds it to 0.65 to 1.35. The paper states no spread of its own, and names
+an error in the humidity scale, which moves the relaxation peak, as the cause of the misses it
+finds, so the band is set from the observed run with the margin, and not from a number the paper
+gives. The speed of sound is held to the same table, its tenth column over its eighth, within 0.5
+m/s at 0, 10 and 20 degrees.
+
+**What the code does that the design left open.** A ray restarts `Skin` (2 mm) past each hit and
+`FieldCaster`'s tolerance is 1 mm, so a restart is past the surface it left. At most 16 walls are
+crossed to a source. The `Room` is its default and `Send` is zero until item 6, and `seconds` is
+validated and read by item 7's ticks. A surface the table lacks is a `KeyNotFoundException` naming
+the id.
+
+**Item 5 corrects an attribution.** The design Reply gave the edge loss to Maekawa, where the
+formula it uses is Kurze and Anderson's, and the commit that adds diffraction corrects the text.

@@ -9,8 +9,21 @@ references no engine, and an engine binds it by giving it the world and playing 
 
 ## What it holds
 
-The module has no code yet. Its first parts are the way a sound travels, which this section lists
-as each lands.
+The way a sound travels from a source to the listener, in parts that this table lists as each
+lands.
+
+| Type | Gives |
+|---|---|
+| `IAcousticWorld`, `IAcousticField` and `AcousticHit` | What the module asks of a host, a call that answers where a ray first meets a surface, or a field of signed distances, and the hit with its distance, point, normal facing against the ray, surface id and whether the ray began inside a solid |
+| `Listener` and `SoundSource` | Where the sound is heard from and where it comes from, with velocities for a Doppler shift, the host's own axes and the listener's handedness |
+| `AcousticSurface` and `AcousticSurfaces` | What each surface id does to sound, a wall's loss by band at the thickness it was measured at and scaled by 6 dB for a doubling, or by the mass law from its density where there is no measurement |
+| `Air` | The speed of sound and the absorption by octave band of ISO 9613-1 at a temperature, humidity and pressure, held to a printed table in the tests |
+| `FieldCaster` | A field of distances sphere traced into a world that answers a ray |
+| `Propagation` | `Update`, which gives each source a `PathSet` with its direct path, or its transmitted path where walls lie between, and the room's `Room` |
+| `PathSet`, `AcousticPath`, `PathKind` and `Room` | What comes back, each path's length, delay, gain by band, direction of arrival and a key that is the same across updates, the occlusion of the direct line, and the tail of the room |
+
+The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
+number by octave band and the published figures of walls.
 
 ## Taking it into an engine
 

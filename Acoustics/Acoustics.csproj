@@ -16,4 +16,14 @@
         <WarningsAsErrors>$(WarningsAsErrors);CS1591;CS1574</WarningsAsErrors>
     </PropertyGroup>
 
+    <!-- The Materials module gives the type of a band-by-band number, so that the two modules agree
+         on one (N 2.1 allows a module to take another). A clone without the submodule stops here
+         with the command that fetches it. -->
+    <ItemGroup>
+        <ProjectReference Include="..\modules\Materials\Materials\Materials.csproj" />
+    </ItemGroup>
+    <Target Name="NeedsMaterials" BeforeTargets="Restore;CollectPackageReferences;ResolveProjectReferences" Condition="!Exists('$(MSBuildThisFileDirectory)..\modules\Materials\Materials\Materials.csproj')">
+        <Error Text="The Materials submodule is not fetched. Run git submodule update --init modules/Materials." />
+    </Target>
+
 </Project>

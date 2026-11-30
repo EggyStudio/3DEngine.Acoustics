@@ -1,8 +1,113 @@
 # Acoustics cheatsheet
 
 Every public type of `3DEngine.Acoustics` with its members, a line each of its declaration and the
-first sentence of its summary. The module has no public type yet, so the list below is empty.
+first sentence of its summary.
 
 <!-- written by Cheatsheet.Write from the built library -->
 ```csharp
+interface IAcousticWorld                                 // The world as a host holds it, answering where a ray first meets a surface
+bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit);  // The first surface along a ray, or false where it meets none within the distance
+
+interface IAcousticField                                 // A host's world as a field of signed distances, for a host that keeps no ray call
+float Distance(Vector3 point);                           // The distance in meters from a point to the nearest surface, negative inside a solid
+
+record struct AcousticHit                                // Where a ray met a surface
+AcousticHit(float Distance, Vector3 Point, Vector3 Normal, int Surface, bool FromInside);
+float Distance { get; init; }                            // The distance in meters from the ray's origin to the hit
+Vector3 Point { get; init; }                             // The point of the hit
+Vector3 Normal { get; init; }                            // The unit normal at the hit, facing against the ray
+int Surface { get; init; }                               // The id of the surface, which AcousticSurfaces maps to what it is made of
+bool FromInside { get; init; }                           // True where the ray's origin lies inside a solid and the hit is the solid's far side
+
+record struct Listener                                   // Where the sound is heard from, and the way the listener faces
+Listener(Vector3 Position, Vector3 Forward, Vector3 Up, Vector3 Velocity, bool RightHanded = true);
+Vector3 Position { get; init; }                          // The position of the ears in meters
+Vector3 Forward { get; init; }                           // The direction the listener faces
+Vector3 Up { get; init; }                                // The direction of the listener's head
+Vector3 Velocity { get; init; }                          // The velocity in meters a second, which sets a Doppler shift
+bool RightHanded { get; init; }                          // True where the host's axes are right-handed
+
+record struct SoundSource                                // A place a sound comes from
+SoundSource(int Id, Vector3 Position, Vector3 Velocity, float Radius = 0f, float MaxDistance = 100f);
+int Id { get; init; }                                    // A number the host keeps for the source, which a PathSet is found by
+Vector3 Position { get; init; }                          // The position in meters
+Vector3 Velocity { get; init; }                          // The velocity in meters a second, which sets a Doppler shift
+float Radius { get; init; }                              // The radius in meters inside which the sound is as loud as at that radius, since a source of size has no louder place than its surface
+float MaxDistance { get; init; }                         // The distance in meters past which the source is silent
+
+record struct AcousticSurface                            // What a surface does to sound, the numbers of a material and the size of the wall they are applied to
+AcousticSurface(BandValues Absorption, BandValues Reduction, float ReferenceThickness, float Density, float Scattering, float Thickness);
+BandValues Absorption { get; init; }                     // The share of energy a bounce takes by band, 0 to 1
+BandValues Reduction { get; init; }                      // The sound reduction index in decibels by band at ReferenceThickness
+float ReferenceThickness { get; init; }                  // The thickness in meters Reduction was measured at, or zero where the loss is to come from the density
+float Density { get; init; }                             // The mass of a cubic meter in kilograms, for the mass law
+float Scattering { get; init; }                          // The share of a bounce's energy that is scattered, 0 to 1
+float Thickness { get; init; }                           // The thickness in meters of a wall that is one face, which the module charges for a ray that crosses it, or zero for the face of a solid whose thickness it reads from the ray
+AcousticSurface From(MaterialSound sound, MaterialBody body, float thickness = 0f);  // Builds a surface from what the Materials module holds of a material
+BandValues ReductionAt(float thickness);                 // The loss in decibels by band of a wall of this surface at a thickness
+BandValues Transmission(float thickness);                // The amplitude factor by band of a wall of this surface at a thickness
+
+class AcousticSurfaces                                   // The table from a surface's id to what it does to sound
+AcousticSurfaces();
+int Count { get; }                                       // How many ids are set
+void Set(int id, AcousticSurface surface);               // Sets an id's surface, replacing the one it had
+bool TryGet(int id, out AcousticSurface surface);        // Finds an id's surface
+AcousticSurface Get(int id);                             // An id's surface
+
+class Air                                                // The air sound travels through, as the speed of sound and what the air takes from each band by the meter
+Air(float temperature = 20f, float humidity = 50f, float pressure = 101.325f);  // The air at a temperature, relative humidity and pressure
+float Temperature { get; }                               // The temperature in degrees Celsius
+float Humidity { get; }                                  // The relative humidity in percent
+float Pressure { get; }                                  // The pressure in kilopascals
+float SpeedOfSound { get; }                              // The speed of sound in meters a second
+BandValues Absorption { get; }                           // The absorption of each octave band in decibels a meter
+double AbsorptionAt(double frequency);                   // The absorption of a pure tone in decibels a meter
+BandValues Attenuation(float distance);                  // The amplitude factor by band over a distance, 1 at none and less beyond
+
+class FieldCaster                                        // An IAcousticWorld made of an IAcousticField by sphere tracing, for a host that has a field of distances and no ray call
+FieldCaster(IAcousticField field, Func<Vector3, int> surfaceAt);  // A caster over a field
+float Tolerance { get; set; }                            // How near a surface in meters a point is taken to lie on it, above zero
+int MaxSteps { get; set; }                               // The most steps a ray takes before it is taken to have missed
+bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit);  // The first surface along a ray, or false where it meets none within the distance
+
+class Propagation                                        // The sound of a world that changes, as the ways each source reaches the listener
+Propagation(AcousticSurfaces surfaces, Air? air = null);  // A propagation over a table of surfaces
+AcousticSurfaces Surfaces { get; }                       // What each surface id does to sound
+Air Air { get; set; }                                    // The air, which a host replaces as its weather changes
+Room Room { get; }                                       // The room the listener is in, empty until the room is traced
+float Skin { get; set; }                                 // How far in meters a ray restarts past a surface it has crossed, above zero
+PathSet? Find(int sourceId);                             // The paths of a source from the last update, or none where it was not in it
+void Update(IAcousticWorld world, in Listener listener, IReadOnlyList<SoundSource> sources, float seconds);  // Finds the paths of every source
+
+class PathSet                                            // The ways one source's sound reaches the listener, and what it feeds the room
+PathSet();
+ReadOnlySpan<AcousticPath> Paths { get; }                // The paths, none where the source is past its distance
+BandValues Send { get; }                                 // What the source feeds the room's tail, as amplitude by band
+float Occlusion { get; }                                 // How shut the direct line is, from 0 open to 1 shut, by the walls' loss at 1 kHz, for a host that needs one low-pass and no more
+
+record struct Room                                       // The room the listener is in, as the tail of sound it carries on
+Room(BandValues DecayTime, BandValues Level, float PreDelay, float Volume, float SurfaceArea, float MeanFreePath, float Openness);
+BandValues DecayTime { get; init; }                      // The seconds for the sound to fall by 60 dB, by band
+BandValues Level { get; init; }                          // The tail's level at the listener against the direct sound at one meter
+float PreDelay { get; init; }                            // The seconds from the direct sound to the first of the tail
+float Volume { get; init; }                              // The volume of the room in cubic meters
+float SurfaceArea { get; init; }                         // The area of its surfaces in square meters
+float MeanFreePath { get; init; }                        // The mean distance in meters between two bounces
+float Openness { get; init; }                            // The share of rays that never met a surface, 0 enclosed to 1 open
+
+record struct AcousticPath                               // One way a sound reaches the listener, with when it arrives, how loud by band and from where
+AcousticPath(int Key, PathKind Kind, float Length, float Delay, BandValues Gain, Vector3 Arrival, int Order);
+int Key { get; init; }                                   // The identity of the path across updates
+PathKind Kind { get; init; }                             // How the sound travels
+float Length { get; init; }                              // The meters along the path, which sets the delay at the speed of sound
+float Delay { get; init; }                               // The seconds the sound takes
+BandValues Gain { get; init; }                           // The amplitude by band, with spreading, air, walls and bounces charged
+Vector3 Arrival { get; init; }                           // The unit vector from the listener toward where the sound comes from
+int Order { get; init; }                                 // The bounces of a reflection, zero for any other kind
+
+enum PathKind                                            // How a sound reaches the listener along a path
+Direct = 0,                                              // A straight line with nothing across it
+Transmitted = 1,                                         // A straight line through one or more walls, each taking its reduction
+Diffracted = 2,                                          // The shortest way round the edges that block the straight line
+Reflected = 3,                                           // A way by bounces off surfaces, the number of them in Order
 ```

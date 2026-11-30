@@ -9,18 +9,7 @@ public sealed class SourceTests
 {
     private const int Width = 100;
 
-    private static string Root
-    {
-        get
-        {
-            // The repository's root is the folder above the tests that holds the solution.
-            var at = new DirectoryInfo(AppContext.BaseDirectory);
-            while (at is not null && !File.Exists(Path.Combine(at.FullName, "Acoustics.slnx")))
-                at = at.Parent;
-            return at?.FullName
-                ?? throw new DirectoryNotFoundException("No Acoustics.slnx above the tests.");
-        }
-    }
+    private static string Root => Repository.Root;
 
     [Fact]
     public void Every_Comment_Line_Holds_To_A_Hundred_Columns()

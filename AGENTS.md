@@ -39,6 +39,7 @@ runs the tests on Linux, Windows and macOS on every push (NORM.md, N 6.1 and N 6
 | `Acoustics.Tests` | The xunit tests of the library |
 | `build` | The version, `version.txt`'s major and minor set by hand and `version.sh`, which prints it with the patch counted from the history |
 | `modules` | The Tools module as a git submodule, `modules/Tools`, whose checks of a module the tests take and the library does not |
+| `modules/Materials` | The Materials module as a git submodule, whose band values and published wall figures the library and its tests take |
 
 ## Conventions
 
