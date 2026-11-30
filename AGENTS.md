@@ -20,11 +20,24 @@ module.
 | [CHEATSHEET.md](CHEATSHEET.md) | Every public type and member a line, written from the built library by Tools' `Cheatsheet.Write` with `CHEATSHEET_WRITE=1 dotnet test Acoustics.Tests`, the text around the list by hand, and held to the library by a test |
 | [DEVLOG.md](DEVLOG.md) | What landed by day, with the pictures `.github/assets/readings` keeps, generated from them and the history by `python3 -I modules/Tools/scripts/devlog.py . Acoustics --commits` in every commit that closes an item or adds a picture |
 
+## Building and testing
+
+```bash
+dotnet build Acoustics.slnx
+dotnet test Acoustics.Tests
+```
+
+The tests need no window and no GPU. The build workflow builds with warnings failing the build and
+runs the tests on Linux, Windows and macOS on every push (NORM.md, N 6.1 and N 6.2).
+
 ## Where things are
 
 | Path | Holds |
 |---|---|
-| `.github` | The documents above but the README |
+| `.github` | The documents above but the README, and the build workflow |
+| `Acoustics` | The library, `Acoustics.csproj`, whose assembly and package id are `3DEngine.Acoustics` and whose package is never published |
+| `Acoustics.Tests` | The xunit tests of the library |
+| `build` | The version, `version.txt`'s major and minor set by hand and `version.sh`, which prints it with the patch counted from the history |
 | `modules` | The Tools module as a git submodule, `modules/Tools`, whose checks of a module the tests take and the library does not |
 
 ## Conventions

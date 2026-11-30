@@ -40,3 +40,21 @@ The module plays nothing and keeps no thread. A host gives it the world as a fie
 a call that answers a ray, the listener, the sources and the contacts, and takes back gains,
 delays, filters and blocks of samples for its own playback. What the module needs of the host is an
 interface it declares, which the host implements where it binds the module.
+
+## Building and testing
+
+The tests take the checks every module keeps from the Tools module, a git submodule under
+`modules/Tools`, so a clone fetches it with `git clone --recurse-submodules`, or with
+`git submodule update --init` in a clone made without it. With the .NET 10 SDK:
+
+```bash
+dotnet build Acoustics.slnx -warnaserror
+dotnet test Acoustics.Tests
+```
+
+The tests need no window and no GPU. The build workflow builds with warnings failing the build and
+runs the tests on Linux, Windows and macOS on every push.
+
+## License
+
+The Mozilla Public License 2.0, in [LICENSE](LICENSE).
