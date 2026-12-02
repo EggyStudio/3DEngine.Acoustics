@@ -869,3 +869,46 @@ radius, 32.7 g, on glass, oak and granite. At 1 m/s the contact lasts 96.6 micro
 microseconds and 1250 N, agrees. The spectra fall 3 dB near 7.1 kHz on glass, 6.7 on granite and
 3.9 on oak, and the third chart has the duration over speeds from 0.1 to 10 m/s with the closed
 form on the library's dots. No item is disputed.
+
+Item 13, a source made with no recording, which `MadeSource` holds, with `ModalBody.AudibleSeconds`
+kept internal, 17 tests.
+
+A source keeps a clock of samples that `Fill` moves by the length of each block. `Strike` begins
+the ring of a body at a delay from the clock, and each block adds the ring from its absolute start
+through `ModalBody.Add`, which already begins each block from its absolute time, so the blocks of
+one ring join with no seam. A ring is dropped when the time since its start passes the seconds
+every audible mode of its body takes to fall to the 1e-6 floor, 120 dB, which is 0.8 s for the oak
+board of the sheet. A body with no loss is never dropped.
+
+The noise is white noise of unit variance, a splitmix64 hash of the source's seed and the sample's
+number, scaled by the square root of three from the range of one to minus one, through a second
+order Butterworth high-pass and low-pass of the RBJ form, Q the square root of one half, with the
+state in double. A side is open at a low edge of zero and at a high edge at or above half the
+rate. The level is that of the white noise before the filters and moves linearly over 10 ms when
+it changes. Because a sample's noise depends on its number alone and the filters run in order, any
+split of the blocks gives the same samples. `Skip` moves the clock and drops dead rings without
+running the filters, so a source out of range costs nothing, and a noise that sounds again begins
+from the last state of the filters, which the ramp from zero hides. The unit is the surface speed
+at the pickup in meters a second, and the host scales the block.
+
+The tests read the independence of the blocks by filling a second of a ball bouncing on an oak
+board, rings and noise with a level change at the half second, in blocks of 7, 480, 4800 and 48000
+samples against one block, and the worst difference over the peak is 3.8e-7, 3.0e-7, 2.2e-7 and 0.
+That is the rounding of a float at the phases of an absolute time, and the test allows 1e-5. A
+strike is the ring's own samples from its moment, rings add, a dead ring is dropped, and skipping
+a time is the same as filling it for the rings. White noise has the root mean square it is set to,
+a band of 1 to 2 kHz passes its own frequencies and falls about 12 dB an octave beyond them, a
+level moves over the ramp and not in a step, two seeds make two noises and one seed one, and a
+silent source writes zeros over what the block held.
+
+Through the renderer, a strike at a path of 20 ms and a gain of 0.5 arrives at the best
+cross-correlation shift of 960 samples against 960, with the gain 0.471 against 0.5, which the
+test holds to 0.05. Through the KU100 head with a path of gain 0.5 arriving from the left, the
+rings are louder in the left ear by 6.6 dB and noise of 2 to 8 kHz by 15.5 dB.
+
+The oak and the steel are the figures of item 12, read from the sources it names, and the board's
+size, 0.30 by 0.20 by 0.01 m, is a figure the tests and the sheet choose, as are the noise's
+levels and corners. The sheet,
+`.github/assets/readings/2026-12-02-item-13-made.webp`, has the six bounces, the same through the
+path, the spectrum of white noise and of two bands, the two ears, and the tables of the blocks and
+of the impacts at 0, 0.1631, 0.2936, 0.3980, 0.4815 and 0.5483 s. No item is disputed.

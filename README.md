@@ -31,6 +31,7 @@ lands.
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
 | `ModalBody`, `Mode`, `LossFactors` and `LossFactorRow` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, with a table of loss factors that gives each row's figure and its source and a default for a material without a row, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
 | `Contact`, `ContactBody`, `ContactPulse` and `Impact` | The contact of two bodies by Hertz's theory, from the two moduli, the densities, the radius of the ball and the normal speed, which gives the time the contact lasts, its peak force, its impulse and its spectrum, and `ModalBody.Struck(ContactPulse)` to ring a body with it, and the impacts of a bouncing ball |
+| `MadeSource` | A source that makes its own block of samples with no recording, the rings of struck bodies from `Strike` and noise from `SetNoise` shaped by a high-pass and a low-pass, into the mono block `Render(int, ReadOnlySpan<float>, Span<float>)` takes, with a clock that `Fill` and `Skip` move so that any split of the blocks gives the same samples |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.
@@ -96,6 +97,26 @@ ball falling again and again at the speed of e times the one before.
 
 The mass of a flat is taken as infinite, which is a plate far heavier than the ball, and the delay
 of half the contact between the force's center and the ring's start is not applied.
+
+## A source made with no recording
+
+`MadeSource` fills the mono block that the renderer takes, with nothing recorded behind it. A
+`Strike` begins the ring of a `ModalBody` at a moment from the source's clock, the body as
+`ModalBody.Struck` leaves it for a contact, and the ring is added to each block from its own start
+until every audible mode has fallen below one millionth, 120 decibels, when it is dropped.
+`Contact.Bounces` gives the moments of a ball that falls again and again, and a host strikes the
+board once for each.
+`SetNoise` gives white noise through a second-order Butterworth high-pass at its low edge and
+low-pass at its high edge, whose level moves over 10 ms when it changes.
+
+The noise of a sample is a hash of the sample's number, and the filters run in order, so a second
+filled in one block or in 7000 gives the same samples to the rounding of a float, and a host that
+leaves a source unrendered calls `Skip` so the clock keeps to the world's. The unit is the surface
+speed in meters a second at the pickup, and the host scales the block before it renders.
+
+![A ball bouncing on an oak board, and noise](.github/assets/readings/2026-12-02-item-13-made.webp)
+
+An oak board struck by a steel ball of 1 cm dropped at 1 m/s, the bounces as the source writes them and through a path of 20 ms and a gain of 0.5, the noise in two bands and in the two ears, and the independence of the blocks.
 
 ## Taking it into an engine
 

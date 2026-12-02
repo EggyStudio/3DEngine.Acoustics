@@ -238,4 +238,16 @@ record struct Impact                                     // One impact of a boun
 Impact(double Time, float Speed);
 double Time { get; init; }                               // The seconds from the first impact
 float Speed { get; init; }                               // The speed in meters a second along the normal at the impact
+
+class MadeSource                                         // A source that makes its own samples, from the rings of struck bodies and from filtered noise, and fills the mono block that Render takes, with no recording behind it
+float RampSeconds = 0.01f;                               // The seconds over which a change of the noise's level is made, so that no step is heard
+MadeSource(int sampleRate, int seed = 1);                // Makes a source with nothing sounding and a clock at zero
+int SampleRate { get; }                                  // The samples a second
+long Position { get; }                                   // The number of the sample that the next Fill writes first
+int Rings { get; }                                       // The strikes that are still sounding
+float NoiseLevel { get; }                                // The noise's level, the root mean square of the white noise before the filters, which a change moves toward over RampSeconds
+void Strike(ModalBody body, float impulse = 1f, double delay = 0);  // Begins a ring, the body struck at a moment from the clock
+void SetNoise(float level, float low, float high);       // Sets the noise, white noise through a second-order high-pass at the low edge and a second-order low-pass at the high edge
+void Fill(Span<float> block);                            // Writes the next samples, the rings and the noise, and moves the clock past them
+void Skip(long samples);                                 // Moves the clock past samples that nothing was asked for, which a source out of range leaves unrendered
 ```

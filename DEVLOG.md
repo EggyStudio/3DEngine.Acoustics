@@ -21,8 +21,19 @@ with the closed form on it on the third, and on the fourth the duration, peak fo
 approach of the nine contacts at 0.5, 1 and 2 m/s, oak lasting about 1.8 times as long as glass and
 the impulse the same for all three.
 
+![](.github/assets/readings/2026-12-02-item-13-made.webp)
+A steel ball of 1 cm dropped at 1 m/s with a restitution of 0.8 on an oak board of 0.30 by 0.20 by
+0.01 m, the six bounces the source writes as the peak of each millisecond on the first chart and the
+same through a path of 20 ms and a gain of 0.5 on the second, the spectrum of white noise and of two
+bands of it on the third, 2 to 8 kHz noise from the left in the two ears of the KU100 on the fourth,
+the worst difference of one second filled in blocks of 7, 480, 4800 and 48000 samples in the first
+table and the times and speeds of the six impacts in the second.
+
 Commits that day
 
+- `55348bd` The sound of two bodies in contact is set by the Hertz contact time from their moduli,
+  their densities and the speed, which scales and shapes the rings of both, with a sheet of a steel
+  ball on glass, wood and stone at three speeds.
 - `8908392` The modal frequencies, strengths and decays of a struck bar or plate come from its
   density, its stiffness, its size and a table of loss factors with its sources, with a sheet of
   steel, glass and wood rung.

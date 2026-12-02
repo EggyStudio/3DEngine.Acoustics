@@ -323,6 +323,22 @@ public sealed class ModalBody
         }
     }
 
+    /// <summary>The seconds after a strike by which every mode that <see cref="Add"/> would
+    /// work on at this sample rate has fallen below its floor, infinite where one does not
+    /// decay.</summary>
+    internal double AudibleSeconds(int sampleRate)
+    {
+        var seconds = 0.0;
+        foreach (var mode in _modes)
+        {
+            if (mode.Frequency >= sampleRate / 2.0) continue;
+            if (!(mode.Decay > 0f)) return double.PositiveInfinity;
+            seconds = Math.Max(seconds, -Math.Log(FloorFactor) / mode.Decay);
+        }
+
+        return seconds;
+    }
+
     private static Mode Make(double frequency, double amplitude, float loss) =>
         new((float)frequency, (float)amplitude, (float)(Math.PI * loss * frequency));
 
