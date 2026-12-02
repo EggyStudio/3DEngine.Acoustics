@@ -12,10 +12,10 @@ namespace Acoustics.Tests;
 public sealed class WallRingTests
 {
     private static ModalBody Steel() =>
-        ModalBody.Bar(7800f, 210e9f, 0.4f, 0.03f, 0.01f, LossFactors.Find("steel")!.Value.Typical, 0.3f, 0.7f, true, 12);
+        ModalBody.Bar(7800f, 210e9f, 0.4f, 0.03f, 0.01f, PublishedLosses.Of("steel", "longitudinal"), 0.3f, 0.7f, true, 12);
 
     private static ModalBody Oak() =>
-        ModalBody.Plate(720f, 11e9f, 0.3f, 0.3f, 0.2f, 0.01f, LossFactors.Find("wood")!.Value.Typical, (0.4f, 0.3f), (0.7f, 0.6f));
+        ModalBody.Plate(720f, 11e9f, 0.3f, 0.3f, 0.2f, 0.01f, PublishedLosses.Of("oak"), (0.4f, 0.3f), (0.7f, 0.6f));
 
     private static AcousticSurface Wall(BandValues reduction) =>
         new(BandValues.Uniform(0.1f), reduction, 0.1f, 0f, 0f, 0f);

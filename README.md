@@ -29,7 +29,7 @@ lands.
 | `Renderer` | The samples a host without a mixer plays, which reads each source's block through each path's delay, glided so a moving path shifts in pitch, and through the path's gains by band, with the tail of the room added as a feedback delay network of eight lines whose decay follows the room's |
 | `HrtfSet` | A measured head, read from the module's flat file by set and head name, which gives for any direction the response of each ear and the delay between them, mixed from the three measurements that surround it, so that a `Renderer` given it as its `Head` renders for the ears in `Render(int, ReadOnlySpan<float>, Span<float>, Span<float>)` and `RenderTail(Span<float>, Span<float>)` |
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
-| `ModalBody`, `Mode`, `LossFactors` and `LossFactorRow` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, with a table of loss factors that gives each row's figure and its source and a default for a material without a row, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
+| `ModalBody` and `Mode` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, which `ModalBody.LossFactorOf` reads from a material's sound numbers and sets to a stated default where they give none, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
 | `Contact`, `ContactBody`, `ContactPulse` and `Impact` | The contact of two bodies by Hertz's theory, from the two moduli, the densities, the radius of the ball and the normal speed, which gives the time the contact lasts, its peak force, its impulse and its spectrum, and `ModalBody.Struck(ContactPulse)` to ring a body with it, and the impacts of a bouncing ball |
 | `MadeSource` | A source that makes its own block of samples with no recording, the rings of struck bodies from `Strike` and noise from `SetNoise` shaped by a high-pass and a low-pass, and the rubbing of `SetRub`, into the mono block `Render(int, ReadOnlySpan<float>, Span<float>)` takes, with a clock that `Fill` and `Skip` move so that any split of the blocks gives the same samples |
 | `Rubbing` | The force density that sliding or rolling puts into a body from the friction, the load, a stated roughness per class of surface and the speed, by the law of the level that two published measurements fit, which `MadeSource.SetRub(ModalBody, float)` takes to excite the body's rings |
@@ -74,12 +74,12 @@ sound in steel, glass and wood. A decay is the loss factor of the material alone
 factor times the frequency, so a body held in a hand, hung from a thread or joined to another
 rings shorter than it gives.
 
-`LossFactors` is the module's own table until the Materials module holds a loss factor. Each row
-names a source that was read and keeps the figure as the source prints it, a range or one figure.
-The metals, the glass, the concrete and the brick are read from the tables of Tom Irvine's
-tutorial "Damping Properties of Materials", which copies Cremer and Heckl's Structure-Borne Sound,
-and the wood from the abstract of Bremaud et al. 2012. A material without a row, stone among them,
-takes `LossFactors.Default`, 0.005, a figure the module chooses and no source prints.
+The loss factor is Materials' own. A material's sound numbers carry a `LossFactor` where a published
+table gives one, and `ModalBody.LossFactorOf` returns it, or `ModalBody.DefaultLossFactor`, 0.005, a
+figure the module chooses and no source prints, where the sound gives none. The sheet below is of
+steel, glass and fir with the figures of Materials' `PublishedLoss`, Irvine's copy of Cremer and
+Heckl's tables, which print 7.7e-5 for the longitudinal loss factor of steel as the middle of a
+range, 1.1e-3 for glass and 8e-3 for fir.
 
 ![Three bars rung](.github/assets/readings/2026-12-02-item-11-rings.webp)
 

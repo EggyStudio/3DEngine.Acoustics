@@ -9,10 +9,11 @@ of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 ## 2026-12-02
 
 ![](.github/assets/readings/2026-12-02-item-11-rings.webp)
-Three bars of 30 by 2 by 0.5 cm, one each of steel, glass and wood, struck at 0.3 of their length
-and read at 0.7, each bending mode a stem of its velocity at the pickup per newton second on the
-first three charts, and the seconds each mode takes to fall 60 dB on the fourth, wood ringing about
-a hundredth as long as steel.
+Three bars of 30 by 2 by 0.5 cm, one each of steel, glass and fir, with the loss factors of
+Materials' published table, 7.7e-5, 1.1e-3 and 8e-3, struck at 0.3 of their length and read at 0.7,
+each bending mode a stem of its velocity at the pickup per newton second on the first three charts,
+and the seconds each mode takes to fall 60 dB on the fourth, fir ringing about a hundredth as long
+as steel.
 
 ![](.github/assets/readings/2026-12-02-item-12-contact.webp)
 A steel ball of 1 cm radius meeting a plate of glass, oak and granite, the force over time and its
@@ -37,6 +38,8 @@ the speed, 17 in all three against the 12 to 22 and the 14 to 19 the two measure
 
 Commits that day
 
+- `5244280` The wall ring tests pass their expected values first, which the strict build of the
+  tests asks for.
 - `6937700` The acoustic surface carries the modulus and the bounce of its material, and a struck
   body rings through a wall held back by the wall's own reduction index at each mode.
 - `90543c8` Rubbing gives the force that sliding and rolling put into a ringing body from the

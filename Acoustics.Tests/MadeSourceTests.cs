@@ -27,7 +27,7 @@ public sealed class MadeSourceTests(ITestOutputHelper output)
         HrtfSet.Open("sadie2/d1", Rate, Path.Combine(Repository.Root, "data", "hrtf")));
 
     private static ModalBody Board() => ModalBody.Plate(720f, 11e9f, 0.3f, 0.3f, 0.2f, 0.01f,
-        LossFactors.Find("wood")!.Value.Typical, (0.4f, 0.3f), (0.7f, 0.6f));
+        PublishedLosses.Of("oak"), (0.4f, 0.3f), (0.7f, 0.6f));
 
     private static ModalBody Struck(float speed)
     {

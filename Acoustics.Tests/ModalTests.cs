@@ -5,7 +5,7 @@ namespace Acoustics.Tests;
 
 /// <summary>
 /// The ring of a struck bar and plate held to the closed-form mode formulas, to the speeds of
-/// sound in steel, glass and wood, and to the loss factors the table prints.
+/// sound in steel, glass and wood, and to the loss factors Materials' table prints.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,8 +27,8 @@ public sealed class ModalTests(ITestOutputHelper output)
 {
     private static readonly double[] Roots = [4.730040745, 7.853204624, 10.99560784, 14.13716549, 17.27875966];
 
-    // Density, Young's modulus and the loss factor of the table, then the length of a bar of 1 by
-    // 1 cm, in meters.
+    // Density and Young's modulus of each material, the loss factor of its row in Materials' table
+    // being read beside them.
     public static TheoryData<string, float, float> Materials => new()
     {
         { "steel", 7800f, 210e9f },
@@ -36,7 +36,14 @@ public sealed class ModalTests(ITestOutputHelper output)
         { "wood", 450f, 10e9f },
     };
 
-    private static float Eta(string name) => LossFactors.Find(name)!.Value.Typical;
+    // Steel's row is the longitudinal one, the only figure the table prints for it, and the wood
+    // of 450 kg/m3 is its fir row.
+    private static float Eta(string name) => name switch
+    {
+        "steel" => PublishedLosses.Of("steel", "longitudinal"),
+        "wood" => PublishedLosses.Of("fir"),
+        _ => PublishedLosses.Of(name),
+    };
 
     [Fact]
     public void The_Roots_Of_A_Free_Bar_Are_The_Printed_Ones_And_Solve_Its_Equation()
@@ -255,43 +262,37 @@ public sealed class ModalTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_Table_Holds_Each_Rows_Figure_As_Its_Source_Prints_It_And_Names_The_Source()
+    public void A_Material_Whose_Sound_Gives_No_Loss_Factor_Takes_The_Stated_Default()
     {
-        // The metals, glass, concrete and brick as Irvine's Tables 2 and 7 print them, and wood as
-        // the abstract of Bremaud et al. 2012 does.
-        (string Name, float Low, float High)[] printed =
-        [
-            ("aluminum", 1e-4f, 1e-4f), ("brick", 1e-2f, 2e-2f), ("copper", 2e-3f, 2e-3f),
-            ("dense concrete", 4e-3f, 8e-3f), ("glass", 6e-4f, 2e-3f), ("steel", 2e-5f, 3e-4f),
-            ("wood", 4e-3f, 19e-3f),
-        ];
-        Assert.Equal(printed.Length, LossFactors.Rows.Count);
-        foreach (var (name, low, high) in printed)
-        {
-            var row = LossFactors.Find(name.ToUpperInvariant())!.Value;
-            Assert.Equal(low, row.Low);
-            Assert.Equal(high, row.High);
-            Assert.InRange(row.Typical, low * 0.9999f, high * 1.0001f);
-            Assert.Equal(MathF.Sqrt(low * high), row.Typical, 1e-6f);
-            Assert.False(string.IsNullOrWhiteSpace(row.Source));
-            Assert.True(row.Material == "wood"
-                ? row.Source.Contains("Bremaud")
-                : row.Source.Contains("Irvine") && row.Source.Contains("Cremer"));
-        }
-
-        Assert.Null(LossFactors.Find("unobtainium"));
-        Assert.Null(LossFactors.Find("stone"));
+        Assert.Equal(0.005f, ModalBody.DefaultLossFactor);
+        Assert.Equal(ModalBody.DefaultLossFactor, ModalBody.LossFactorOf(PublishedLosses.Sound(null)));
+        Assert.Equal(PublishedLosses.Value("glass"), ModalBody.LossFactorOf(PublishedLosses.Sound(PublishedLosses.Value("glass"))));
+        var body = ModalBody.Bar(2600f, 50e9f, 0.4f, 0.03f, 0.02f,
+            ModalBody.LossFactorOf(PublishedLosses.Sound(null)), count: 1);
+        Assert.Equal(MathF.PI * ModalBody.DefaultLossFactor * body.Modes[0].Frequency, body.Modes[0].Decay,
+            body.Modes[0].Decay * 1e-5f);
+        Assert.Throws<ArgumentNullException>(() => ModalBody.LossFactorOf(null!));
     }
 
     [Fact]
-    public void A_Material_Without_A_Row_Takes_The_Stated_Default()
+    public void The_Default_Lies_Among_The_Published_Figures_Of_The_Materials_It_Stands_For()
     {
-        Assert.Equal(0.005f, LossFactors.Default);
-        Assert.Equal(LossFactors.Default, LossFactors.Of("stone"));
-        Assert.Equal(LossFactors.Find("glass")!.Value.Typical, LossFactors.Of("GLASS"));
-        var body = ModalBody.Bar(2600f, 50e9f, 0.4f, 0.03f, 0.02f, LossFactors.Of("stone"), count: 1);
-        Assert.Equal(MathF.PI * LossFactors.Default * body.Modes[0].Frequency, body.Modes[0].Decay,
-            body.Modes[0].Decay * 1e-5f);
+        var values = PublishedLosses.All;
+        Assert.InRange(ModalBody.DefaultLossFactor, values.Min(), values.Max());
+        Assert.InRange(ModalBody.DefaultLossFactor, PublishedLosses.Value("glass"), PublishedLosses.Value("brick"));
+    }
+
+    [Fact]
+    public void A_Body_Rings_With_The_Middle_Of_The_Printed_Range_For_Steel_And_Glass_And_Inside_It_For_Wood()
+    {
+        // Materials gives steel and glass the geometric middle of the range Cremer and Heckl
+        // print, so a body of either rings with that figure to the bit.
+        Assert.Equal(MathF.Sqrt(2e-5f * 3e-4f), PublishedLosses.Of("steel", "longitudinal"));
+        Assert.Equal(MathF.Sqrt(6e-4f * 2e-3f), PublishedLosses.Of("glass"));
+        // Wood is read from the fir and oak rows, and each lies inside the range that the survey
+        // of 98 wood types prints, 4e-3 to 19e-3.
+        Assert.InRange(PublishedLosses.Of("fir"), 4e-3f, 19e-3f);
+        Assert.InRange(PublishedLosses.Of("oak"), 4e-3f, 19e-3f);
     }
 
     [Fact]

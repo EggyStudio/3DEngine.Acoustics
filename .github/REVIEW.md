@@ -265,9 +265,17 @@ part at a time, the way a sound travels first.
     its own reduction index, read against item 11's rings heard through a wall. One commit after
     item 14, or folded into 12 where it reads too small alone.
 
+16. **The loss factor comes from Materials.** Written on 2026-12-02. Materials' item 10 gives each
+    sound row a loss factor from a published table with its source in the row's comment; the module
+    moves its Materials submodule to that commit once its run is green, reads the loss factor from
+    the material's sound numbers where a row gives one and keeps its stated default where none does,
+    and drops its own table with the sources moved into the reply; the rings of item 11 and the
+    sheet are read again and hold to the bit where the figures agree and to the published range
+    where they differ. One commit.
+
 ## Verdicts
 
-One verdict is open, the first red run.
+No verdict is open; the first red run is settled at 10:45 on 2026-12-02 with `5244280` green on the three systems.
 
 1. **Run 46851905410 of `6937700` was red on the three systems (2026-12-02).** The build with
     warnings as errors failed on every runner before any test ran, where the desktop reported the
@@ -991,3 +999,29 @@ fault was mine: the strict build I reported for 917c4cf was an incremental one t
 `dotnet test` had compiled the same inputs, so the analyzers did not run again, and the amend ran
 only the file's tests. The tree is built with `--no-incremental -warnaserror` before it is
 committed, and it gives 0 warnings and 0 errors. No item is disputed.
+
+Reply to item 16. The Materials submodule is at ec403fe. `ModalBody.LossFactorOf(sound)` gives the
+sound's `LossFactor` where it has one and `ModalBody.DefaultLossFactor`, 0.005, where it has none,
+and the two `lossFactor` parameters of `ModalBody.Bar` and `ModalBody.Plate` point to it. The
+default is the module's own choice and no source prints it. It lies over glass, 1.1e-3, near dense
+concrete, 5.7e-3, and under brick, 1.4e-2, among the figures Materials publishes, so a body of an
+unlisted material rings as such a hard, dense one would, a few tenths of a second at 1 kHz by
+2.2 over the loss factor times the frequency. `Acoustics/LossFactors.cs` is deleted and its
+sources are moved here as the item asked. The table's rows were aluminum 1e-4 flexural, brick 1e-2
+to 2e-2, copper 2e-3 flexural, dense concrete 4e-3 to 8e-3, glass 6e-4 to 2e-3, steel 2e-5 to
+3e-4 longitudinal, since the flexural column is blank, and wood 4e-3 to 19e-3. The first six came
+from T. Irvine, "Damping Properties of Materials", Revision D, 2 July 2010, which prints Tables 2
+and 7 of L. Cremer and M. Heckl, Structure-Borne Sound, 1988. The wood row came from I. Bremaud
+and others, "Characterisation and Categorisation of the Diversity in Viscoelastic Vibrational
+Properties between 98 Wood Types", Annals of Forest Science 69, 2012, pages 373 to 386, whose
+abstract gives the loss tangent of 1,792 air-dry specimens along the grain as 4e-3 to 19e-3. The
+paper's own tables were closed to the reading, and stone had no row.
+
+The rings and the sheet are read again. Steel and glass hold to the bit, since Materials' rows are
+the same ranges and its value for a range is the geometric mean, 7.7e-5 and 1.1e-3. Wood
+differs. The theory tests and the sheet take fir, 8e-3 at 450 kilograms a cubic meter, and the oak
+board takes oak, 1e-2, where the table had one wood row of 8.7e-3. Each lies inside Bremaud's range
+of 4e-3 to 19e-3. No asserted number changed, every test but the cheatsheet check passed as it
+stood, and a new test holds steel and glass to the bit and the two woods inside the range. The
+sheet is regenerated with fir at 0.008 and its wood durations scaled by 8.72 over 8. Fir rings
+about a hundredth as long as steel, as the wood did. No item is disputed.

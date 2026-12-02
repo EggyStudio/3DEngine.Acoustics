@@ -66,6 +66,26 @@ public sealed class ModalBody
 
     private ModalBody(Mode[] modes) => _modes = modes;
 
+    /// <summary>The loss factor of a material whose sound numbers give none, 0.005, which is a
+    /// figure the module chooses and no source prints.</summary>
+    /// <remarks>
+    /// It lies among the figures of Materials' published table of loss factors, over glass and
+    /// under brick and close to dense concrete, so a body of an unknown material rings for a time
+    /// of the order of a few tenths of a second at 1 kHz, the reverberation time being 2.2 / (eta
+    /// f). A host that knows the material gives its own figure.
+    /// </remarks>
+    public const float DefaultLossFactor = 0.005f;
+
+    /// <summary>The loss factor of a material, as its sound numbers give it, or
+    /// <see cref="DefaultLossFactor"/> where they give none.</summary>
+    /// <param name="sound">How the material treats sound, whose
+    /// <see cref="Materials.MaterialSound.LossFactor"/> a row may leave unset.</param>
+    public static float LossFactorOf(Materials.MaterialSound sound)
+    {
+        ArgumentNullException.ThrowIfNull(sound);
+        return sound.LossFactor ?? DefaultLossFactor;
+    }
+
     /// <summary>The modes by rising frequency.</summary>
     public IReadOnlyList<Mode> Modes => _modes;
 
@@ -147,7 +167,7 @@ public sealed class ModalBody
     /// <param name="thickness">The thickness in meters of the section, in the direction the bar
     /// bends.</param>
     /// <param name="lossFactor">The loss factor of the material, from
-    /// <see cref="LossFactors"/> or the host's own figure.</param>
+    /// <see cref="LossFactorOf"/> or the host's own figure.</param>
     /// <param name="strike">Where it is struck, as a fraction of the length, 0 to 1.</param>
     /// <param name="pickup">Where it is heard, as a fraction of the length, 0 to 1.</param>
     /// <param name="bending">Whether it rings in bending, as a bar struck on its face, or along its
@@ -205,7 +225,8 @@ public sealed class ModalBody
     /// are taken.</param>
     /// <param name="width">The width in meters, along the second.</param>
     /// <param name="thickness">The thickness in meters.</param>
-    /// <param name="lossFactor">The loss factor of the material.</param>
+    /// <param name="lossFactor">The loss factor of the material, from <see cref="LossFactorOf"/> or
+    /// the host's own figure.</param>
     /// <param name="strike">Where it is struck, as fractions of the length and the width.</param>
     /// <param name="pickup">Where it is heard, as fractions of the length and the width.</param>
     /// <param name="count">How many modes at most, the lowest, from 1 to 64.</param>
