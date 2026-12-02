@@ -27,6 +27,11 @@ namespace Acoustics;
 /// decibels, so the cost of a source is the strikes that are still sounding. A body with no loss
 /// is never dropped, and a host that makes one strikes it once.
 /// </para>
+/// <para>
+/// <see cref="SetRub"/> adds the noise of rubbing, a white force that every mode of a body answers
+/// as a resonator, from the same sample number hash under a key of its own, so it keeps the
+/// independence of the blocks that the other parts have.
+/// </para>
 /// </remarks>
 public sealed class MadeSource
 {
@@ -40,6 +45,7 @@ public sealed class MadeSource
     private readonly Biquad _highPass = new();
     private readonly Biquad _lowPass = new();
     private readonly int _ramp;
+    private Rub? _rub;
     private long _position;
     private double _level;
     private double _target;
@@ -72,6 +78,10 @@ public sealed class MadeSource
     /// <summary>The noise's level, the root mean square of the white noise before the filters,
     /// which a change moves toward over <see cref="RampSeconds"/>.</summary>
     public float NoiseLevel => (float)_target;
+
+    /// <summary>Whether a body is being rubbed, which includes the ring that is left after the
+    /// rubbing has stopped.</summary>
+    public bool Rubbed => _rub is not null;
 
     /// <summary>Begins a ring, the body struck at a moment from the clock.</summary>
     /// <remarks>
@@ -121,6 +131,33 @@ public sealed class MadeSource
         _rampLeft = _ramp;
     }
 
+    /// <summary>Sets a body that rubbing excites by a white force, which every mode of the body
+    /// answers, with the density that <see cref="Rubbing.ForceDensity"/> gives.</summary>
+    /// <remarks>
+    /// Each mode is a resonator whose response to one impulse is that mode's ring, so the sound
+    /// of a mode is the force heard through it, loud where the force has power at the mode's
+    /// frequency and a little away from it too, which is how a rubbed glass or a dragged bar
+    /// sounds its own pitches. One body is rubbed at a time, and a new one replaces the last with
+    /// its state begun from rest. The density moves over <see cref="RampSeconds"/>, so a change
+    /// of the speed is not heard as a step, and a density of zero lets the rubbed body ring
+    /// down, after which it is let go. The sound is worked sample by sample from the sample's
+    /// number and the resonators' state, so any split of the blocks gives the same samples, and
+    /// <see cref="Skip"/> leaves the state as it was.
+    /// </remarks>
+    /// <param name="body">The body, as <see cref="ModalBody.Bar"/> or <see cref="ModalBody.Plate"/>
+    /// gives it, whose modes are for one newton second of impulse.</param>
+    /// <param name="density">The force's spectral density in newtons over the square root of
+    /// hertz, from zero.</param>
+    public void SetRub(ModalBody body, float density)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (!(density >= 0f && float.IsFinite(density))) throw new ArgumentOutOfRangeException(nameof(density));
+        if (_rub is null || !ReferenceEquals(_rub.Body, body)) _rub = new Rub(body, _rate);
+        _rub.Target = density;
+        _rub.Step = (_rub.Target - _rub.Level) / _ramp;
+        _rub.RampLeft = _ramp;
+    }
+
     /// <summary>Writes the next samples, the rings and the noise, and moves the clock past
     /// them.</summary>
     /// <param name="block">The samples to write, which it replaces.</param>
@@ -141,6 +178,7 @@ public sealed class MadeSource
         }
 
         if (_level > 0.0 || _target > 0.0) AddNoise(block);
+        if (_rub is not null) AddRub(block);
         _position = end;
     }
 
@@ -175,6 +213,40 @@ public sealed class MadeSource
         }
     }
 
+    private void AddRub(Span<float> block)
+    {
+        var rub = _rub!;
+        // A density of d newtons over root hertz is a white force of variance d squared times half
+        // the sample rate, whatever the rate is.
+        var gain = Math.Sqrt(_rate / 2.0);
+        for (var i = 0; i < block.Length; i++)
+        {
+            if (rub.RampLeft > 0)
+            {
+                rub.Level += rub.Step;
+                if (--rub.RampLeft == 0) rub.Level = rub.Target;
+            }
+
+            var x = White((_key ^ 0xA5A5A5A5A5A5A5A5UL) + (ulong)(_position + i)) * rub.Level * gain;
+            var sum = 0.0;
+            foreach (var mode in rub.Modes)
+            {
+                var y = mode.A1 * mode.Y1 + mode.A2 * mode.Y2 + mode.B * rub.Last;
+                mode.Y2 = mode.Y1;
+                mode.Y1 = y;
+                sum += y;
+            }
+
+            rub.Last = x;
+            block[i] += (float)sum;
+        }
+
+        if (rub.Target > 0.0 || rub.Level > 0.0) return;
+        var energy = 0.0;
+        foreach (var mode in rub.Modes) energy += Math.Abs(mode.Y1) + Math.Abs(mode.Y2);
+        if (energy < 1e-12) _rub = null;
+    }
+
     // White noise of unit variance from a number alone, a hash of the splitmix64 kind, so that a
     // sample's noise does not depend on the samples before it or on how they were blocked.
     private static double White(ulong key)
@@ -187,6 +259,38 @@ public sealed class MadeSource
             z ^= z >> 31;
             return ((z >> 11) * (1.0 / (1UL << 53)) * 2.0 - 1.0) * Math.Sqrt(3.0);
         }
+    }
+
+    // The state of a rubbed body, a resonator for each mode whose impulse response is the mode's
+    // ring over the sample rate, so that a force in newtons gives the speed in meters a second.
+    private sealed class Rub
+    {
+        internal Rub(ModalBody body, int rate)
+        {
+            Body = body;
+            foreach (var mode in body.Modes)
+            {
+                if (mode.Frequency >= rate / 2.0) continue;
+                var r = Math.Exp(-mode.Decay / (double)rate);
+                var omega = 2.0 * Math.PI * mode.Frequency / rate;
+                Modes.Add(new Resonator
+                {
+                    A1 = 2.0 * r * Math.Cos(omega),
+                    A2 = -r * r,
+                    B = mode.Amplitude / rate * r * Math.Sin(omega),
+                });
+            }
+        }
+
+        internal ModalBody Body { get; }
+        internal List<Resonator> Modes { get; } = [];
+        internal double Level, Target, Step, Last;
+        internal int RampLeft;
+    }
+
+    private sealed class Resonator
+    {
+        internal double A1, A2, B, Y1, Y2;
     }
 
     private sealed record Ring(ModalBody Body, float Impulse, long Start, double Seconds);

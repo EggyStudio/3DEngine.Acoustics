@@ -246,8 +246,23 @@ int SampleRate { get; }                                  // The samples a second
 long Position { get; }                                   // The number of the sample that the next Fill writes first
 int Rings { get; }                                       // The strikes that are still sounding
 float NoiseLevel { get; }                                // The noise's level, the root mean square of the white noise before the filters, which a change moves toward over RampSeconds
+bool Rubbed { get; }                                     // Whether a body is being rubbed, which includes the ring that is left after the rubbing has stopped
 void Strike(ModalBody body, float impulse = 1f, double delay = 0);  // Begins a ring, the body struck at a moment from the clock
 void SetNoise(float level, float low, float high);       // Sets the noise, white noise through a second-order high-pass at the low edge and a second-order low-pass at the high edge
+void SetRub(ModalBody body, float density);              // Sets a body that rubbing excites by a white force, which every mode of the body answers, with the density that ForceDensity gives
 void Fill(Span<float> block);                            // Writes the next samples, the rings and the noise, and moves the clock past them
 void Skip(long samples);                                 // Moves the clock past samples that nothing was asked for, which a source out of range leaves unrendered
+
+class Rubbing                                            // The noise of two surfaces that slide or roll over each other, as the force that the roughness of the surfaces puts into the body that rings, from the speed of the sliding, the friction and a stated roughness per class of surface
+float ReferenceRoughness = 1E-06f;                       // The roughness in meters at which the law's ratio is one, a micrometer
+float ReferenceSpeed = 1f;                               // The sliding speed in meters a second at which the law's ratio is one
+float RoughnessExponent = 1f;                            // The exponent m of the roughness, inside the ranges 0.8 to 1.2 and 0.8 to 1.16 that the two measurements print
+float SpeedExponent = 0.85f;                             // The exponent n of the speed, inside the ranges 0.6 to 1.1 and 0.7 to 0.96 that the two measurements print
+float Scale = 0.001f;                                    // The spectral density in newtons over the square root of hertz that each newton of friction force gives at the reference roughness and speed, which is the module's own choice of how loud the noise is
+float GroundSteel = 4E-07f;                              // The roughness Ra of a ground steel surface, 0.4 micrometers
+float LappedSteel = 1E-07f;                              // The roughness Ra of a lapped steel surface, 0.1 micrometers
+float SandedWood = 1.97E-06f;                            // The roughness Ra of sanded wood, 1.97 micrometers, measured on birch
+float SteelOnSteel = 0.42f;                              // The kinetic coefficient of friction of clean dry steel on steel, 0.42, as the Engineering ToolBox table of friction coefficients prints it
+float OakOnOak = 0.48f;                                  // The kinetic coefficient of friction of clean dry oak on oak with the grain, 0.48, as the same table prints it
+float ForceDensity(float friction, float load, float roughness, float speed);  // The spectral density of the force that rubbing puts into a body
 ```

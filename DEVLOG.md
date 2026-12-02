@@ -29,8 +29,16 @@ bands of it on the third, 2 to 8 kHz noise from the left in the two ears of the 
 the worst difference of one second filled in blocks of 7, 480, 4800 and 48000 samples in the first
 table and the times and speeds of the six impacts in the second.
 
+![](.github/assets/readings/2026-12-02-item-14-rub.webp)
+A load of 10 N rubbing a steel bar of 0.40 by 0.03 by 0.01 m ground and lapped and an oak board of
+0.30 by 0.20 by 0.01 m sanded, the spectrum of the noise at 0.1 and 1 m/s on the first three charts,
+and in the table the level of each at the two speeds and the decibels it rises by for a tenfold of
+the speed, 17 in all three against the 12 to 22 and the 14 to 19 the two measurements print.
+
 Commits that day
 
+- `246d1af` A source that makes its own samples from the rings of struck bodies and from filtered
+  noise fills the mono block the renderer takes, the same in any split of its blocks.
 - `55348bd` The sound of two bodies in contact is set by the Hertz contact time from their moduli,
   their densities and the speed, which scales and shapes the rings of both, with a sheet of a steel
   ball on glass, wood and stone at three speeds.

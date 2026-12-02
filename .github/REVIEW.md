@@ -912,3 +912,47 @@ levels and corners. The sheet,
 `.github/assets/readings/2026-12-02-item-13-made.webp`, has the six bounces, the same through the
 path, the spectrum of white noise and of two bands, the two ears, and the tables of the blocks and
 of the impacts at 0, 0.1631, 0.2936, 0.3980, 0.4815 and 0.5483 s. No item is disputed.
+
+Item 14, rubbing, sliding and rolling, which `Rubbing` holds, with `MadeSource.SetRub` to put its
+force into a body. `Rubbing.ForceDensity` takes the friction coefficient, the load, a roughness Ra
+and the speed and gives the spectral density of a white force, the friction force times 1e-3 times
+(Ra over a micrometer) to the power 1 times (speed over 1 m/s) to the power 0.85, and zero at rest.
+`SetRub` excites every mode of a `ModalBody` below the Nyquist frequency with that force as a
+two-pole resonator, the level ramping over the 10 ms that the noise does, and a density of zero lets
+the rings fall until they are inaudible and drops them. The classes are ground steel 0.4 micrometers
+and lapped steel 0.1, which are KEYENCE's chart of surface finish read for the N5 and N3 grades,
+and sanded wood 1.97, which is Table 1 of Cao and others (2022, ACS Omega 7, 17921) for birch
+sanded with 180 mesh and not for oak. The kinetic frictions are the Engineering ToolBox's,
+0.42 for steel on steel and 0.48 for oak on oak with the grain.
+
+What was read: the law of the level as Dang, Perret-Liaudet, Scheibert and Le Bot print it
+(arXiv 1310.5252), 20 log10 of (Ra over a reference) to the m times (V over a reference) to the n,
+with m of 0.8 to 1.2 and n of 0.6 to 1.1 for Yokoi and Nakai (1982) and m of 0.8 to 1.16 and n of
+0.7 to 0.96 for Ben Abdelounis and others (2010), and the Chalmers papers of Winroth, Hoever, Kropp
+and Beckenbauer, which have vibration noise as the square of the speed and airflow noise as its
+fourth power and take the excitation as speed independent for a flat roughness spectrum. The
+exponents are 1 and 0.85, inside both ranges. What was not read: a published sliding-noise
+spectrum by speed, which I did not find, so the sheet is not a reading against one, and Yokoi and
+Nakai or Ben Abdelounis in full, so their ranges are as the 2013 paper prints them. Neither paper I
+read prints a relation of the frequency to the speed over the wavelength, so the module does not
+move the spectrum with the speed, and its docs say so.
+
+The tests read the model against what is printed and what can be worked by hand. A single mode under
+the white force has the variance d squared times A squared over 8 sigma, and the measured variance
+is within 12 percent of it at 48000 and 24000 Hz, so it does not depend on the sample rate. The
+mode's pitch stands over 100 times above the power of the white force at four times and a quarter
+of it. The level rises by 17.00 dB for a tenfold of the speed, inside the 12 to 22 dB of Yokoi and
+Nakai and the 14 to 19 of Ben Abdelounis, and lapped to ground steel by 12.04 dB, 20 log10 of the
+ratio of the roughness. A double of the load or of the friction doubles the amplitude. Filled in
+blocks of 7, 480 and 48000 samples the rubbing is the same as in one, since the noise is a hash of
+the sample number under a key of its own, and a change of speed is a ramp and not a step.
+
+The levels are the module's own where it chose them: the 1e-3 newton over the root of hertz for each
+newton of friction force, the friction force as the measure of how hard the rubbing is, and the white
+spectrum, none of which a source read prints, so only ratios between sounds are read against the
+law. The wood is measured on birch, the bar and the board are sizes the sheet chooses, and Materials
+gives no roughness yet, so every method takes it as a number. The sheet,
+`.github/assets/readings/2026-12-02-item-14-rub.webp`, has the spectra of the three pairs at 0.1 and
+1 m/s under a load of 10 N, and a table of each pair's level at the two speeds, 68.0 and 51.0 dB
+below the unit for ground steel, 80.0 and 63.0 for lapped steel and 62.4 and 45.4 for oak, with 17.0
+dB for a tenfold in each against the printed ranges. No item is disputed.

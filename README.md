@@ -31,7 +31,8 @@ lands.
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
 | `ModalBody`, `Mode`, `LossFactors` and `LossFactorRow` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, with a table of loss factors that gives each row's figure and its source and a default for a material without a row, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
 | `Contact`, `ContactBody`, `ContactPulse` and `Impact` | The contact of two bodies by Hertz's theory, from the two moduli, the densities, the radius of the ball and the normal speed, which gives the time the contact lasts, its peak force, its impulse and its spectrum, and `ModalBody.Struck(ContactPulse)` to ring a body with it, and the impacts of a bouncing ball |
-| `MadeSource` | A source that makes its own block of samples with no recording, the rings of struck bodies from `Strike` and noise from `SetNoise` shaped by a high-pass and a low-pass, into the mono block `Render(int, ReadOnlySpan<float>, Span<float>)` takes, with a clock that `Fill` and `Skip` move so that any split of the blocks gives the same samples |
+| `MadeSource` | A source that makes its own block of samples with no recording, the rings of struck bodies from `Strike` and noise from `SetNoise` shaped by a high-pass and a low-pass, and the rubbing of `SetRub`, into the mono block `Render(int, ReadOnlySpan<float>, Span<float>)` takes, with a clock that `Fill` and `Skip` move so that any split of the blocks gives the same samples |
+| `Rubbing` | The force density that sliding or rolling puts into a body from the friction, the load, a stated roughness per class of surface and the speed, by the law of the level that two published measurements fit, which `MadeSource.SetRub(ModalBody, float)` takes to excite the body's rings |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.
@@ -117,6 +118,30 @@ speed in meters a second at the pickup, and the host scales the block before it 
 ![A ball bouncing on an oak board, and noise](.github/assets/readings/2026-12-02-item-13-made.webp)
 
 An oak board struck by a steel ball of 1 cm dropped at 1 m/s, the bounces as the source writes them and through a path of 20 ms and a gain of 0.5, the noise in two bands and in the two ears, and the independence of the blocks.
+
+## Rubbing, sliding and rolling
+
+`Rubbing.ForceDensity` gives the spectral density of a white force from the friction coefficient, the
+load in newtons, the roughness Ra in meters and the sliding speed. It follows the law of the level
+that Yokoi and Nakai (1982) and Ben Abdelounis and others (2010) fit to measured sliding noise,
+20 log10 of the roughness to the power m times the speed to the power n, with m of 1 and n of 0.85
+inside both of their printed ranges, so the noise rises by 17 decibels for each tenfold of the speed
+and by 20 for each tenfold of the roughness. `MadeSource.SetRub` hands that density to a
+`ModalBody`, whose every mode below the Nyquist frequency answers the force as a two-pole
+resonator, so the noise carries the body's own pitches. The level moves over 10 ms when it changes,
+and a density of zero lets the rings fall until they are inaudible and then drops them.
+
+The roughness classes are ground steel at 0.4 micrometers and lapped steel at 0.1, from KEYENCE's
+chart of surface finish, and sanded wood at 1.97, which Cao and others measured on birch and not
+oak. The kinetic frictions are the Engineering ToolBox's. Three things are the module's own and no
+source read prints them: how loud the noise is against the unit of the block, the friction force
+as the measure of how hard the rubbing is, and the white spectrum. A faster rubbing meeting a given
+wavelength of the roughness at a higher frequency is not modeled. Only the ratios between sounds are
+read against the published law, since no published spectrum by speed was read.
+
+![Three pairs of surfaces rubbing at two speeds](.github/assets/readings/2026-12-02-item-14-rub.webp)
+
+A load of 10 N rubbing ground steel, lapped steel and sanded oak at 0.1 and 1 m/s, the spectrum of each, and the decibels each rises by for a tenfold of the speed against the two printed ranges.
 
 ## Taking it into an engine
 
