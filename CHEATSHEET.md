@@ -186,6 +186,7 @@ double[] BendingRoots(int count);                        // The roots bL of cos(
 double BendingShape(double root, double at);             // The free bar's bending mode shape at a root, at a fraction of the length, which has a mean square of one along the bar
 ModalBody Bar(float density, float modulus, float length, float width, float thickness, float lossFactor, float strike = 0.3f, float pickup = 0.7f, bool bending = true, int count = 12);  // A free bar of a uniform rectangular section, struck and heard at two places
 ModalBody Plate(float density, float modulus, float poisson, float length, float width, float thickness, float lossFactor, (float X, float Y) strike, (float X, float Y) pickup, int count = 12);  // A thin rectangular plate hinged along its edges, struck and heard at two places
+ModalBody Struck(ContactPulse pulse);                    // The ring this body gives when a contact strikes it, each mode scaled by the contact's impulse and by the share of the contact's spectrum at the mode's frequency
 void Add(Span<float> block, long firstSample, int sampleRate, float gain = 1f);  // Adds the ring to a block of samples
 
 record struct Mode                                       // One mode of a struck body, a pure tone that falls away by itself
@@ -208,4 +209,33 @@ float Low { get; init; }                                 // The least loss facto
 float High { get; init; }                                // The greatest loss factor the source gives, equal to the least where the source prints one figure
 string Source { get; init; }                             // Where the figure is printed, and the table or the sentence of it
 float Typical { get; }                                   // The geometric mean of the range, which a ring of the material is given where a host has no figure of its own
+
+class Contact                                            // The contact of two bodies, the time it lasts, the force it gives and the impacts of a bounce, from the Hertz theory
+double UnitDuration { get; }                             // The length of a Hertz pulse in the units where its compression is one and its speed at the first touch is one, 2.9432
+float ReducedModulus(ContactBody a, ContactBody b);      // The reduced modulus of two bodies, the reciprocal of the sum of (1 minus the square of Poisson's ratio) over the modulus for each
+ContactPulse Hertz(ContactBody a, ContactBody b, float speed, float restitution = 1f);  // The contact of two bodies that meet along their normal at a speed
+IReadOnlyList<Impact> Bounces(float speed, float restitution, float gravity, int count);  // The impacts of a body dropped on a surface that it bounces from, each at the speed it lands with
+
+record struct ContactBody                                // One of the two bodies of a contact, as the figures the Hertz contact takes of it at the point they touch
+ContactBody(float Modulus, float Poisson, float Radius, float Mass);
+float Modulus { get; init; }                             // Young's modulus in pascals
+float Poisson { get; init; }                             // Poisson's ratio, from 0 up to but not including 0.5
+float Radius { get; init; }                              // The radius in meters of the surface's curvature at the point, or infinity for a flat one
+float Mass { get; init; }                                // The mass in kilograms that moves in the contact, or infinity for a body that does not
+ContactBody Flat(float modulus, float poisson);          // A flat surface of a body that does not move in the contact
+ContactBody Ball(float density, float modulus, float poisson, float radius);  // A solid ball, whose mass is the density times the volume of its sphere
+
+record struct ContactPulse                               // The force of one contact over the time it lasts, from the Hertz theory of two elastic bodies pressed together
+ContactPulse(float Duration, float PeakForce, float Impulse, float Compression);
+float Duration { get; init; }                            // The seconds the bodies are in contact
+float PeakForce { get; init; }                           // The greatest force in newtons, in the middle of the contact
+float Impulse { get; init; }                             // The area under the force in newton seconds, the figure a ring's strength is scaled by
+float Compression { get; init; }                         // The greatest approach of the two bodies in meters
+float Force(float time);                                 // The force in newtons at a time after the bodies first touch, zero outside the contact
+float Spectrum(float frequency);                         // The share of a ring's strength this contact gives a mode of a frequency, the real part of the force's spectrum over its area, counted from the middle of the pulse
+
+record struct Impact                                     // One impact of a bouncing body, when it lands and how fast
+Impact(double Time, float Speed);
+double Time { get; init; }                               // The seconds from the first impact
+float Speed { get; init; }                               // The speed in meters a second along the normal at the impact
 ```

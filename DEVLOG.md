@@ -14,9 +14,16 @@ and read at 0.7, each bending mode a stem of its velocity at the pickup per newt
 first three charts, and the seconds each mode takes to fall 60 dB on the fourth, wood ringing about
 a hundredth as long as steel.
 
+![](.github/assets/readings/2026-12-02-item-12-contact.webp)
+A steel ball of 1 cm radius meeting a plate of glass, oak and granite, the force over time and its
+spectrum at 1 m/s on the first two charts, the contact time against the speed from 0.1 to 10 m/s
+with the closed form on it on the third, and on the fourth the duration, peak force, impulse and
+approach of the nine contacts at 0.5, 1 and 2 m/s, oak lasting about 1.8 times as long as glass and
+the impulse the same for all three.
+
 Commits that day
 
-- `1709a4e` The modal frequencies, strengths and decays of a struck bar or plate come from its
+- `8908392` The modal frequencies, strengths and decays of a struck bar or plate come from its
   density, its stiffness, its size and a table of loss factors with its sources, with a sheet of
   steel, glass and wood rung.
 - `077ca43` The renderer places each path and the tail for the two ears from a measured head, SADIE

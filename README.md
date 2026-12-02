@@ -30,6 +30,7 @@ lands.
 | `HrtfSet` | A measured head, read from the module's flat file by set and head name, which gives for any direction the response of each ear and the delay between them, mixed from the three measurements that surround it, so that a `Renderer` given it as its `Head` renders for the ears in `Render(int, ReadOnlySpan<float>, Span<float>, Span<float>)` and `RenderTail(Span<float>, Span<float>)` |
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
 | `ModalBody`, `Mode`, `LossFactors` and `LossFactorRow` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, with a table of loss factors that gives each row's figure and its source and a default for a material without a row, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
+| `Contact`, `ContactBody`, `ContactPulse` and `Impact` | The contact of two bodies by Hertz's theory, from the two moduli, the densities, the radius of the ball and the normal speed, which gives the time the contact lasts, its peak force, its impulse and its spectrum, and `ModalBody.Struck(ContactPulse)` to ring a body with it, and the impacts of a bouncing ball |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.
@@ -79,6 +80,22 @@ and the wood from the abstract of Bremaud et al. 2012. A material without a row,
 takes `LossFactors.Default`, 0.005, a figure the module chooses and no source prints.
 
 ![Three bars rung](.github/assets/readings/2026-12-02-item-11-rings.webp)
+
+## The contact of two bodies
+
+`Contact.Hertz` takes two `ContactBody` values, a flat of a modulus and a Poisson's ratio or a ball
+of a density, a modulus, a Poisson's ratio and a radius, and the speed at which they meet along
+the normal. It gives a `ContactPulse`, the time the bodies stay together, 2.9432 times the
+compression over the speed, the peak force, the impulse and the spectrum of the force. The
+duration follows the speed to the power of minus one fifth, so a faster strike is shorter and
+rings the high modes more. A ball that loses energy to the contact, a restitution
+under 1, has an impulse of (1 + e) times its mass times its speed and the same pulse shape scaled
+by half of (1 + e). Each body is struck with the same pulse, since the force is the same on both, so
+`ModalBody.Struck(ContactPulse)` gives each its ring, and `Contact.Bounces` gives the impacts of a
+ball falling again and again at the speed of e times the one before.
+
+The mass of a flat is taken as infinite, which is a plate far heavier than the ball, and the delay
+of half the contact between the force's center and the ring's start is not applied.
 
 ## Taking it into an engine
 

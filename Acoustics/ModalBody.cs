@@ -258,6 +258,31 @@ public sealed class ModalBody
         return new ModalBody([.. modes]);
     }
 
+    /// <summary>The ring this body gives when a contact strikes it, each mode scaled by the
+    /// contact's impulse and by the share of the contact's spectrum at the mode's frequency.
+    /// </summary>
+    /// <remarks>
+    /// The strengths of a body made by <see cref="Bar"/> or <see cref="Plate"/> are for an impulse
+    /// of one newton second, which a contact that lasts no time would give. A contact of some
+    /// length rings the modes below about the reciprocal of its duration at their full strength
+    /// and the modes above it less, which is how a soft contact sounds dull. The two bodies of one
+    /// contact each take the same pulse, with the force equal and opposite, so each is struck
+    /// with this method and the two rings are added. The body returned is in meters a second at
+    /// the pickup, so <see cref="Add"/> is called with its default gain.
+    /// </remarks>
+    /// <param name="pulse">The contact, from <see cref="Contact.Hertz"/>.</param>
+    public ModalBody Struck(ContactPulse pulse)
+    {
+        var modes = new Mode[_modes.Length];
+        for (var i = 0; i < modes.Length; i++)
+        {
+            var mode = _modes[i];
+            modes[i] = mode with { Amplitude = mode.Amplitude * pulse.Impulse * pulse.Spectrum(mode.Frequency) };
+        }
+
+        return new ModalBody(modes);
+    }
+
     /// <summary>Adds the ring to a block of samples.</summary>
     /// <remarks>
     /// A mode above the Nyquist frequency is not added, and one that has fallen 120 decibels by

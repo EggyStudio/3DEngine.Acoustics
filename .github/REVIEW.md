@@ -820,3 +820,52 @@ The sheet, `.github/assets/readings/2026-12-02-item-11-rings.webp`, is three bar
 the 12 bending modes of one material in dB, with loss factors of 7.7e-5 for steel, 1.1e-3 for glass
 and 8.7e-3 for wood, and the fourth is the seconds each mode takes to fall 60 dB. Mode 7 of each bar
 has a node at both places and sits at the floor. No item is disputed.
+
+Item 12, the Hertz contact, which `Contact`, `ContactBody`, `ContactPulse` and `Impact` hold with
+`ModalBody.Struck`, 224 tests.
+
+`Contact.Hertz` takes two bodies and the normal speed and gives the compression at its deepest, the
+duration, the peak force and the impulse. The reduced modulus is the reciprocal of the sum of
+(1 minus the square of Poisson's ratio) over the modulus for each body, the reduced radius and mass
+drop an infinite term, the deepest compression is
+(15 m* v^2 / (16 sqrt(R*) E*))^(2/5), and the duration is 2.9432 of it over the speed. The shape of
+the pulse is the solution of u'' = -1.25 u^(3/2) from u = 0 at unit speed, worked once by a fourth
+order Runge Kutta step, and its length of 2.9432 is held against 0.8 B(0.4, 0.5). The tests read the
+duration, the peak and the impulse against the closed forms at three speeds, the duration also
+against the form 2.87 (m*^2 / (R* E*^2 v))^(1/5) within 1 percent, and all of them against a
+second working of the equation of motion by velocity Verlet at a step of a nanosecond, which gives
+the same duration, peak, impulse and rebound speed. The speed scales the duration as its fifth
+root, so 32 times the speed halves it, and the impulse linearly.
+
+A body that loses energy to the contact, a restitution e under 1, is given the elastic shape scaled
+by (1 + e) / 2, so its impulse is (1 + e) m* v. This is the module's choice and no source prints
+it. `ContactPulse.Spectrum` is the real transform of the shape counted from the pulse's middle, so
+the delay of half the contact before the ring begins is not applied, which is under 0.1 ms for the
+sheet's cases. `ModalBody.Struck` scales each mode by the impulse and by the spectrum at the mode's
+frequency, and a host adds the rings of both bodies, since the force on each is the same. A hard
+strike rings the 8 kHz mode louder than a long one, and a dull one rings quieter, each read by a
+test.
+
+The reduced mass is taken for a plate far heavier than the ball, so a flat has an infinite radius
+and mass. A contact of two light bodies needs two balls, which `Contact.Hertz` takes, and two
+flats or two bodies that do not move throw. `Contact.Bounces` gives the impacts of a ball that
+falls again and again, each at the speed of e times the one before, at the times the flights add,
+and stops under 1 mm/s.
+
+The materials are read from sources, as in item 11. Steel is Irvine's Table 1, 7800 kg/m^3, 210 GPa
+and Poisson's ratio 0.31. Glass is Irvine's Table 7, 2.5 g/cm^3 and 60 GPa, with Poisson's ratio
+0.22 from The Engineering ToolBox page "Poisson's Ratio", which prints it for soda glass. This
+corrects the item 11 reply above, which gave the 0.22 as Irvine's. Oak is 11 GPa along the grain
+and 720 kg/m^3 from the ToolBox page "Young's Modulus of Elasticity". Stone is granite, 52 GPa from
+the same page, with the middle of the 0.2 to 0.3 the ToolBox prints for it, 0.25, and the middle of
+its 2600 to 2800 kg/m^3, 2700. No source that was read prints a Poisson's ratio for wood, so the
+tests and the sheet take 0.3 as a stated figure, and a ratio of 0.25 or 0.35 moves the reduced
+modulus of oak by under 4 percent.
+
+The sheet, `.github/assets/readings/2026-12-02-item-12-contact.webp`, is a steel ball of 1 cm
+radius, 32.7 g, on glass, oak and granite. At 1 m/s the contact lasts 96.6 microseconds on glass,
+173.4 on oak and 100.7 on granite, with peaks of 1244, 693 and 1194 N and the one impulse of
+65.3 mN s, and the compression is 32.8, 58.9 and 34.2 micrometers. The hand estimate for glass, 97
+microseconds and 1250 N, agrees. The spectra fall 3 dB near 7.1 kHz on glass, 6.7 on granite and
+3.9 on oak, and the third chart has the duration over speeds from 0.1 to 10 m/s with the closed
+form on the library's dots. No item is disputed.
