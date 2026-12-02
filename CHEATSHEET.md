@@ -177,4 +177,35 @@ SpeakerLayout Ring(params float[] azimuths);             // Speakers on the list
 SpeakerLayout Sphere(IReadOnlyList<Vector3> directions);  // Speakers in any directions round the listener, panned in triples
 void Gains(Vector3 arrival, Span<float> gains);          // Takes the gain of each speaker for a sound that arrives from a direction
 void Gains(in Listener listener, Vector3 arrival, Span<float> gains);  // Takes the gain of each speaker for a sound that arrives from a direction of the host's axes
+
+class ModalBody                                          // The ring of a bar or a plate that is struck once, as the frequencies, strengths and decays of its modes, and the samples they add up to
+IReadOnlyList<Mode> Modes { get; }                       // The modes by rising frequency
+float BarSpeed(float density, float modulus);            // The speed in meters a second of a longitudinal wave along a thin bar, the square root of Young's modulus over the density
+float PlateSpeed(float density, float modulus, float poisson);  // The speed in meters a second of a longitudinal wave in a thin plate, which is the bar's speed raised by the plate's stiffening, the factor 1 / (1 - nu^2) under the root
+double[] BendingRoots(int count);                        // The roots bL of cos(bL) cosh(bL) = 1 that set a free bar's bending frequencies, the first at 4.730
+double BendingShape(double root, double at);             // The free bar's bending mode shape at a root, at a fraction of the length, which has a mean square of one along the bar
+ModalBody Bar(float density, float modulus, float length, float width, float thickness, float lossFactor, float strike = 0.3f, float pickup = 0.7f, bool bending = true, int count = 12);  // A free bar of a uniform rectangular section, struck and heard at two places
+ModalBody Plate(float density, float modulus, float poisson, float length, float width, float thickness, float lossFactor, (float X, float Y) strike, (float X, float Y) pickup, int count = 12);  // A thin rectangular plate hinged along its edges, struck and heard at two places
+void Add(Span<float> block, long firstSample, int sampleRate, float gain = 1f);  // Adds the ring to a block of samples
+
+record struct Mode                                       // One mode of a struck body, a pure tone that falls away by itself
+Mode(float Frequency, float Amplitude, float Decay);
+float Frequency { get; init; }                           // The frequency in hertz
+float Amplitude { get; init; }                           // The speed of the surface at the pickup in meters a second that one newton second of strike gives this mode, which is one over kilogram
+float Decay { get; init; }                               // The rate in one over seconds at which the amplitude falls by the factor e
+float ReverberationTime { get; }                         // The seconds the mode takes to fall 60 decibels
+
+class LossFactors                                        // How much of its vibration a material loses each cycle, as the loss factor of a published table with the source of every row, and the default a material without a row takes
+float Default = 0.005f;                                  // The loss factor a material without a row takes, 0.005, which is a figure the module chooses and not one a source prints
+IReadOnlyList<LossFactorRow> Rows { get; }               // Every row of the table
+LossFactorRow? Find(string material);                    // The row of a material by name, or null where the table has none
+float Of(string material);                               // The typical loss factor of a material, or Default where the table has no row for it
+
+record struct LossFactorRow                              // One material's loss factor as the range, or the one figure, a source prints
+LossFactorRow(string Material, float Low, float High, string Source);
+string Material { get; init; }                           // The name of the material
+float Low { get; init; }                                 // The least loss factor the source gives
+float High { get; init; }                                // The greatest loss factor the source gives, equal to the least where the source prints one figure
+string Source { get; init; }                             // Where the figure is printed, and the table or the sentence of it
+float Typical { get; }                                   // The geometric mean of the range, which a ring of the material is given where a host has no figure of its own
 ```

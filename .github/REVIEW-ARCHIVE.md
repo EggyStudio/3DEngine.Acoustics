@@ -1,0 +1,478 @@
+# Review archive
+
+What the review's page no longer carries, as it stood when it moved here: the replies of items whose work is done. Nothing here is edited; a later word on a thing goes in REVIEW.md.
+
+## Replies archived
+
+Item 3's first Reply, the design, read against 3DEngine's `dd285ce8` and BevyCSharp's `495db630`,
+whose contact events (`ContactStarted`, `ContactEnded`), ray casts and friction and bounce the
+record and the world below are shaped to, and against Materials' and Vegetation's `AGENTS.md` for
+how a module takes another. Every type is in the namespace `Acoustics`. The module plays nothing, so
+every shape below is a number or a block of samples that crosses the module's edge, and no code of
+the module is written before this Reply is reviewed.
+
+**The units** are meters, seconds, hertz, kilograms and newtons, and an amplitude gain is relative
+to the free field at one meter. A sound is analyzed in eight octave bands, 63, 125, 250, 500, 1,000,
+2,000, 4,000 and 8,000 Hz, a `BandValues` of eight floats with an indexer, since absorption and
+passing are published by octave band and a filter fitted to eight gains is cheap. The axes are the
+host's own, and the listener says whether they are right-handed, so a left and a right are never
+guessed.
+
+**What a host gives** is a world, a listener, sources, and a table of what its surfaces are made of.
+
+```csharp
+public interface IAcousticWorld
+{
+    // The first surface along a ray, or false where it meets none within maxDistance.
+    bool Cast(Vector3 origin, Vector3 direction, float maxDistance, out AcousticHit hit);
+}
+
+public interface IAcousticField          // optional, the signed distance to the nearest surface
+{
+    float Distance(Vector3 point);       // negative inside a solid
+}
+
+public readonly record struct AcousticHit(
+    float Distance, Vector3 Point, Vector3 Normal, int Surface, bool FromInside);
+
+public readonly record struct Listener(
+    Vector3 Position, Vector3 Forward, Vector3 Up, Vector3 Velocity, bool RightHanded = true);
+
+public readonly record struct SoundSource(
+    int Id, Vector3 Position, Vector3 Velocity, float Radius = 0f, float MaxDistance = 100f);
+
+public readonly record struct AcousticSurface(
+    BandValues Absorption,    // the share of energy a bounce takes, 0 to 1 by band
+    BandValues Reduction,     // the sound reduction index in dB a wall of ReferenceThickness gives
+    float ReferenceThickness, // meters, and zero where Reduction is worked from Density instead
+    float Density,            // kg per cubic meter, for the mass law where Reduction is absent
+    float Scattering,         // 0 for a mirror, 1 for a surface that sends all of it every way
+    float Thickness);         // meters of a face the world gives with no inside, else zero
+```
+
+The world is one interface, so a ray call is the whole of it. A host that keeps a field of distances
+and no ray call wraps it in the module's `FieldCaster(IAcousticField, surfaceAt)`, which sphere
+traces the field to a `Cast`, and a host with a ray call and no field gives none. The field is read
+for one thing only, the bending round an edge below, and the module finds that path from rays alone
+where no field is given, at a coarser answer. No second copy of the world is made, because a `Cast`
+reads the host's own. The surface a hit names is an id the host fills, and `AcousticSurfaces` maps
+an id to an `AcousticSurface` the host has read from its materials. `Thickness` is for a world of
+single faces, a level made of quads. In a world of closed solids the thickness of a wall is the
+length of the ray inside it, from the hit that enters to the hit that leaves, which `FromInside`
+tells.
+
+**What the module works out** is a `PathSet` for each source, each path with the delay, the gain by
+band and the direction it reaches the listener from, and a `Room` for the listener.
+
+```csharp
+public enum PathKind { Direct, Transmitted, Diffracted, Reflected }
+
+public readonly record struct AcousticPath(
+    int Key,               // the same path found again has the same key, so it can be glided
+    PathKind Kind,
+    float Length,          // meters along the path, which sets Delay at the speed of sound
+    float Delay,           // seconds
+    BandValues Gain,       // amplitude by band, with spreading, air, walls and bounces charged
+    Vector3 Arrival,       // the unit vector from the listener toward where the sound comes from
+    int Order);            // the bounces of a reflection, zero otherwise
+
+public sealed class PathSet
+{
+    public ReadOnlySpan<AcousticPath> Paths { get; }
+    public BandValues Send { get; }     // what the source feeds the room's tail, amplitude by band
+    public float Occlusion { get; }     // 0 open to 1 shut, the direct path's loss at 1 kHz,
+                                        // for a host that needs one low-pass and no more
+}
+
+public readonly record struct Room(
+    BandValues DecayTime,   // seconds for the sound to fall by 60 dB, by band
+    BandValues Level,       // the tail's level at the listener, against the direct sound at 1 m
+    float PreDelay,         // seconds from the direct sound to the first of the tail
+    float Volume, float SurfaceArea, float MeanFreePath,
+    float Openness);        // the share of rays that never met a surface, 0 enclosed to 1 open
+```
+
+`Propagation` runs the analysis, `Update(world, listener, sources, seconds)`, and gives each
+source's `PathSet` and the `Room`. A host that has its own playback reads these and nothing else,
+which is the "gains, delays, filters" half of what the module gives. The other half is the playback
+the module also offers, `Renderer`, which takes a block of mono samples for each source and writes a
+block for each speaker or two for the ears, so a host without a mixer needs no more.
+
+**The direct path** is a ray from the source to the listener. Where it is clear the path is `Direct`
+with `Length` the distance, its gain `1 / max(Length, 1)` times air absorption by band (ISO 9613-1,
+from `Air(temperature, humidity, pressure)` with 20 C, 50% and one atmosphere as the default). Where
+a wall lies across it, the path is `Transmitted`, and each wall crossed takes its sound reduction
+index. A material gives either a measured `Reduction` at a `ReferenceThickness`, scaled to the
+thickness the ray measures by `R(d) = R_ref + 20 log10(d / d_ref)`, which is the mass law's six
+decibels for a doubling, or a `Density`, from which the mass law for random incidence `R = 20
+log10(f m) - 47`, with `m` the density times the thickness, is worked for each band. The transmitted
+path is always kept beside any other, and its gain is the product of each wall's amplitude loss, so
+a stack of three walls costs three.
+
+**The bending round an edge** is a `Diffracted` path, the shortest path from source to listener that
+stays out of the surfaces, found through the field where the host gives one. The module takes a
+coarse path across a grid of the field's free cells, pulls it taut with rays between the cells'
+corners, and keeps the corners as the path's vertices, each offset from its surface by a small
+clearance. Its length gives the delay, its last vertex gives the direction the sound arrives from,
+so a source round a corner is heard at the corner, and its path difference `delta`, the length taken
+less the straight distance, gives the loss for each band from the Fresnel number `N = 2 delta f / c`
+by the Kirchhoff half-plane integral worked in code, 6.02 dB at `N = 0`, and none below `N = -0.5`.
+Kurze and Anderson's `5 + 20 log10(sqrt(2 pi N) / tanh sqrt(2 pi N))` dB, which was given here to
+Maekawa, is the closed form about 3 dB under it, and is the test's second check. A bend of several edges is charged by its total path difference, which over-charges a little. With
+no field the module finds the vertices by casting from the source and the listener to the corners of
+the surfaces its rays met, which finds one edge and not a path round several.
+
+**The early echoes** are the specular paths of first and second order. From the listener the module
+casts a fan of rays (the same fan serves every source), each hit naming a plane, and for each source
+mirrors it across the plane, as Allen and Berkley's image-source method does for a box. A cast from
+the listener toward the image is valid where it meets that plane near the plane's hit, and for a
+second order the image is mirrored again and each plane checked in turn. Each valid path is charged
+`sqrt(1 - absorption)` by band at every bounce and the spreading of its whole length, and a share
+`Scattering` of each bounce's energy leaves the specular path and goes to the room's tail. Paths
+within 0.3 ms of one another with the same arrival are one path. The image-source result is also
+what the module's own test checks, in a box where every image can be listed exactly (Checks).
+
+**The tail** is a feedback delay network of eight lines, a Householder matrix, delay lengths
+mutually prime and spread over the room's mean free path, and in each line a filter fitted to the
+eight gains `10^(-3 tau / T60(band))` for the line's delay `tau`, so each band falls by 60 dB in its
+own `T60`, with the tail's pre-delay and a first-order low-pass for the air. The `DecayTime` is read
+from the rays: the listener casts 512 rays, follows each through bounces charged by band until its
+energy is 60 dB down or two seconds old, and keeps the energy by arrival time in each band, from
+which Schroeder's backward integration gives a decay curve and a fit of its first 5 to 25 dB below
+the start (the slope ISO 3382 calls T20) gives `T60`. The same rays give the volume and surface area
+as their mean free path `4V / S` and the share that escaped as `Openness`, which scales the tail's
+level, so a field has no tail and a hall has one. A source's `Send` is its energy in the room
+against the direct sound, `4 (1 - a) / (S a)` for the diffuse field, scaled by the energy that
+reaches the room's air through the walls and bends in front of the listener. One tail is kept, the
+listener's room. The coupling of a source's own room, a shot in a hall heard from the street, is
+named as a later item.
+
+**How it changes as the world changes** is by retracing, a tick at a time, never on every frame. A
+tick re-casts the listener's fan and each source's direct, transmitted and diffracted path, and
+reuses a source's echoes while the listener and source have moved less than 5 cm and 2 degrees,
+which the host can change. A tick runs every four frames by default, the sources taking turns in the
+order of how loud they would be and how far they moved, within a ray budget a frame the host sets
+(`Propagation.RayBudget`), and a source over its turn keeps its last answer, so the cost is the
+budget however many sources there are. The module states a source's cost as a count of rays, and not
+as a time. For a tick, per source, a direct path is one ray, plus two for each wall it crosses, a
+diffracted path is up to sixteen more of a coarse path's pulls (none where the straight path is
+clear and the cache holds), and the echoes are one ray for each plane the fan found, to a cap of 24,
+and one more for each order. The fan is 128 rays for each tick, shared, and the 512 rays of the
+room's decay run on a tick in sixteen, since a room changes more slowly than a source does. These
+are the starting budgets, and the module's benchmark gives the measured cost of each on the machine
+it runs on, which this Reply does not claim (N 3.6). A change shows within a tick, which is under 70
+ms at 60 frames a second, and the rules below keep the change from being heard as a click.
+
+**How it stays free of clicks** is that nothing a listener hears jumps. The renderer holds each path
+under its `Key`, and a new answer changes the old one by these rules.
+
+- A path whose key is found again keeps its delay line and glides to the new `Delay`,
+  its read position moving at most as fast as the path's length changes, `v / c` samples a sample
+  for a closing speed `v`, with a four-point Hermite interpolation. A moving source or listener then
+  pitches as the Doppler effect has it, and a step of the world is glided and does not click.
+- A path that appears fades in and a path that goes fades out, each over 20 ms, so a door opening
+  does not cut in.
+- A band gain changes linearly in decibels across the block, and the filter fitted to the eight
+  gains is redesigned every 64 samples from the interpolated values, so no gain steps.
+- The tail's decay times change the line filters the same way, and the line delays are fixed while
+  the room's volume changes by less than a quarter, so a change of room moves the tail's decay
+  and not its pitch. Past that the module crossfades to a second network over 100 ms.
+- A path's key is a hash of its kind and of the surfaces or edges it meets, and a path whose key
+  changes beside one that has gone within 1 ms of delay is taken as the same, so an echo that swaps
+  planes as the listener walks is glided, not faded.
+
+**The spatializing** comes last, from each path's `Arrival` taken into the listener's frame, as
+azimuth and elevation. For speakers, `SpeakerLayout` gives each speaker's direction and the module
+pans by vector-based amplitude panning, over the pair on a ring and the triangle on a sphere, and a
+stereo layout is the ordinary constant-power pan. For headphones, an `HrtfSet` gives a head-related
+impulse response for each of its measured directions, as the SOFA format (the AES69 standard) stores
+them, and the module picks the three directions around a path, removes the delay from each response,
+mixes them by their weights, and puts the interaural delay back as a fractional delay, so turning
+the head makes no seam. The strongest 16 paths of all sources take a filter of their own, and the
+rest of the paths and the eight lines of the tail go to a fixed bed of twelve virtual speakers whose
+responses are fixed, so the cost of an ear has a ceiling. The module reads one format of its own, a
+flat file of the directions and the responses, which a script under `scripts/` writes from a SOFA
+file. This is the open question under Held below.
+
+**What it takes from Materials** is the numbers of how a surface takes and passes sound, by band,
+and the physical numbers beside them, none of which Materials holds today. Materials gains them in
+its own item, and these are the shapes this module reads.
+
+```csharp
+public sealed record MaterialSound(
+    BandValues Absorption,      // the share of energy a bounce takes, by band
+    BandValues Reduction,       // the sound reduction index in dB at ReferenceThickness
+    float ReferenceThickness,   // meters
+    float Scattering);          // 0 to 1
+
+public sealed record MaterialBody(
+    float Density,              // kg per cubic meter
+    float Friction,             // as the engines mix it, zero for ice upward
+    float Bounce,               // the share of its speed a body keeps coming back out, 0 to 1
+    float Hardness);            // Young's modulus in pascals, which sets how bright a strike rings
+```
+
+`BandValues` has to be one type in both modules, since neither may name the other's. It lives in
+Materials, which Acoustics takes as a submodule at `modules/Materials` as Vegetation does, and
+nothing else of Materials is read. Both engines already keep friction and bounce, as
+`PhysicsMaterial` in BevyCSharp and the friction and restitution the 3DEngine's narrow phase mixes,
+so a host fills `MaterialBody` from what it has and the module needs no physics. Acoustics does not
+change Materials. The numbers Materials gains are its own review's to place.
+
+**The contact record** is the one both hosts fill from their physics step, the pair's two materials,
+how fast they met, slid and rolled, how hard they push, and where. Both engines' contact events give
+the point, the normal and the speed they closed at. The slide and roll speeds come from the two
+bodies' velocities at the point, which a host takes in a line, and the force from the solver's
+impulse over the step.
+
+```csharp
+public readonly record struct Contact(
+    long Key,            // the same pair touching again has the same key, so a slide keeps going
+    int MaterialA, int MaterialB,
+    float ImpactSpeed,   // m/s along the normal as they met, zero for a pair already touching
+    float SlideSpeed,    // m/s of the two surfaces against each other, along the surface
+    float RollSpeed,     // m/s of the rolling body's surface where it touches, from its spin
+    float Force,         // N pressing the two together
+    Vector3 Point, Vector3 Normal,
+    float Mass,          // kg of the lighter body, which sets how hard it strikes
+    float Size);         // meters across the smaller surface, which sets how low it rings
+```
+
+`Mass` and `Size` are two fields past the list this item gave, since a strike's loudness and its
+pitch come from the body and not from the surface. A host that has neither gives zero and the module
+takes a default per material. Which to keep is a question under Held. The record is what the later
+item of the sounds of contact reads, and this item only names it.
+
+**How a result is checked with no ear** is by what the physics fixes, each a test with its tolerance
+written beside it and its source named (N 3.6).
+
+- A shoebox room of uniform absorption traced for its decay time agrees with Eyring's
+  `T = 0.161 V / (-S ln(1 - a))` and with Sabine's `T = 0.161 V / (S a)` where `a` is small, within
+  10% in each octave band, for three boxes (a small room, a hall and a long corridor).
+- The first-order echoes found for a box equal Allen and Berkley's six images exactly, in delay and
+  in gain, and the second order's twelve to within the sample, and none is missing or extra.
+- A wall's loss through a ray equals its published reduction index in a table of five walls (a
+  100 mm concrete wall, a 12 mm plasterboard, a 6 mm glass pane, a hollow brick and a solid
+  timber door) within 5 dB per band, and is 6 dB more for a doubled thickness.
+- An edge's loss equals the Fresnel half-plane integral worked in the test from the Cornu spiral
+  within 1 dB where `N` is between -0.2 and 10, and the arrival direction is the edge's.
+- Energy is kept. The sum of a source's paths' energy plus the tail's never exceeds what the source
+  emitted in any band, a tail's energy in a closed room without absorption does not decay, and a
+  box with a fully absorbing surface has no echo.
+- Nothing jumps. A source swept across an open door, a listener walking out of a room and a wall
+  that appears are rendered to samples, and the largest step between two neighboring samples stays
+  below the same sound's step with no change, so a click is defined by the test and not by a
+  listening.
+- Pictures are made of each, as spectra, waveforms and impulse responses on white ground with dark
+  text, into `.github/dump/<date>/` with a line in the day's `captions.md` (N 4.10), and the
+  devlog's chosen ones go to `.github/assets/readings/`. The first impulse response of a
+  traced room is the README's capture (N 4.12).
+
+**What a listener's ear has left to judge** is a set of questions no number answers. The tail may
+not sound like the room the eye sees. A head-related set of heads other than the listener's may not
+read as outside the head. A crossfade of 20 ms may sound better or worse than a longer one. The
+diffracted path's loss may not sound right in a corridor, and many echoes may sound different from a
+few. The tests catch a click and a wrong decay time, and not these, and the module's README says so.
+
+**The order after the way a sound travels** is Decision 4's, each its own item after the one before
+is reviewed. The materials' sound, how each material takes a strike by its hardness, density and
+size. The sounds of contact, the `Contact` record read for impacts, sliding and rolling, made from
+the two materials with no recording. Then made sources, an engine from its turns and load, a shot
+with the tail the room gives it, and wind, rain and thunder from the weather. Each reuses the
+renderer here and none changes the surface above.
+
+**Held, for the owner's word.**
+
+1. **The head-related set.** No dataset is chosen, and none enters the repository before its license
+   is read and the owner has said which. Candidates to read are MIT KEMAR (Gardner and Martin),
+   SADIE II, the ARI database and CIPIC, and each license's text is read from its own page and
+   kept beside the file. The reading of a SOFA file means HDF5, which is a package or a converter.
+   The Reply recommends the converter script and the module's own flat format, so the module takes
+   no new package.
+2. **Materials as a submodule.** `modules/Materials` joins `.gitmodules` and AGENTS.md's table, as
+   Vegetation has it, and Materials gains `BandValues`, `MaterialSound` and `MaterialBody` in its
+   own item.
+3. **`Mass` and `Size` in the contact record,** two fields beyond the item's list.
+4. **One tail,** the listener's room, with the source's room coupled in a later item.
+
+Item 4's Reply, the way a sound travels through walls, with the pin on `modules/Materials` at
+`8657bed`. The shapes of the design are code, `Air` is ISO 9613-1, `FieldCaster` sphere traces a
+field, and `Propagation.Update` gives each source a direct or a transmitted path with spreading,
+air and each wall's loss.
+
+**The walls.** Two walls stand in `PublishedReduction.Rows`, the gypsum stud wall and the slotted
+concrete block wall, and the walls' test reads them from there and builds a slab of each row's
+thickness. The three the design named beyond them, glass, a timber door and hollow brick, lacked a
+free source for a table by band, and Materials gave no row for them, so none is tested. The sources
+give no 8,000 Hz figure, so the test fills that band with the 4,000 Hz value to make the eight
+numbers a band value needs and asserts only the bands a row gives. Each given band's loss is held
+within 5 dB of the row, and a doubled thickness adds 6.02 dB within 0.1 dB, on a surface of one
+measured thickness. The mass law is held to its own formula where a surface has no measurement. A
+hollow wall is not a mass-law wall, per Materials' remarks, so a host gives it the thickness it was
+measured at and no other.
+
+**The thickness** is read from a closed solid as the distance between the hit that enters and the
+hit that leaves with `FromInside`, and from a wall that is one face as its `Thickness`. The tests
+give the same loss from a slab and from a face of the same thickness, a box of six faces charging
+the two it is crossed by, and two walls in a row adding.
+
+**The air check.** The formula is held to the printed table of Harris, "Absorption of Sound in Air
+versus Humidity and Temperature", NASA CR-647, Columbia University, January 1967, Appendix I, the
+column of decibels per 100 meters, at the printed pages 87, 90 and 94 for 0 degrees, 115, 118 and
+122 for 10 and 143, 146 and 150 for 20 (the PDF's pages are six more). It is read at 2, 4 and 8 kHz
+in that order, 20, 50 and 80 percent humidity, 27 figures, which are the frequencies the paper
+measured. Its figures at 125 to
+1,000 Hz are extrapolated, 63 Hz is absent, and 30 degrees is outside its measured range of -0.5 to
+25.1 degrees, so none of those is held to it. The formula's ratio to the table runs 0.70 to 1.30
+over the 27, and the test holds it to 0.65 to 1.35. The paper states no spread of its own, and names
+an error in the humidity scale, which moves the relaxation peak, as the cause of the misses it
+finds, so the band is set from the observed run with the margin, and not from a number the paper
+gives. The speed of sound is held to the same table, its tenth column over its eighth, within 0.5
+m/s at 0, 10 and 20 degrees.
+
+**What the code does that the design left open.** A ray restarts `Skin` (2 mm) past each hit and
+`FieldCaster`'s tolerance is 1 mm, so a restart is past the surface it left. At most 16 walls are
+crossed to a source. The `Room` is its default and `Send` is zero until item 6, and `seconds` is
+validated and read by item 7's ticks. A surface the table lacks is a `KeyNotFoundException` naming
+the id.
+
+**Item 5 corrects an attribution.** The design Reply gave the edge loss to Maekawa, where the
+closed form it named is Kurze and Anderson's, and the commit that adds diffraction corrects the
+text. The module's loss is the Kirchhoff half-plane integral, and the formula is the second
+check on it.
+
+**Item 5, the diffracted path.** Where the straight line crosses a wall, a `Diffracted` path is
+added beside the `Transmitted` one. Through a field, `Propagation.Field` or the field of a
+`FieldCaster`, a grid over the two ends padded by the larger of 2 m and half the reach is searched
+by A* over 26 neighbors for cells whose center and edge midpoints are at least `Clearance` (0.05 m)
+from a surface, with a cell of `CellSize` (0.25 m) or a fortieth of the longest side, capped at
+60,000 expansions. The path is pulled taut by rays, each vertex is slid along the surface it bends
+round, then moved by steps from 0.2 m down to a millimeter, and a vertex is dropped where its
+neighbors see past it with half the clearance kept. With no field a one-edge search by rays finds
+the edge nearest the line, and charges a box one vertex, so its length is over by what the box
+adds, which the test bounds at 0.1 m for a slab. The gain is the spreading of the straight
+distance, the air over the whole length, and the loss at the Fresnel number of each band. The
+sound arrives from the first vertex from the listener. The key names the surface each vertex bends
+round and no vertex count, so it holds as the listener moves, and a surface that follows itself is
+named once.
+
+The integral is held to 1 dB of the test's own Simpson integration of the Fresnel integrals with
+200,000 intervals, for `N` from -0.2 to 10 in steps of 0.05. The closed form is held to between 2
+and 3.5 dB under it for `N` from 0.01 to 10, and to between 2.8 and 3.5 from 0.05. The figures
+below come from that integration, and the closed form of the table is Kurze and Anderson's.
+
+| N | integral dB | closed form dB | difference |
+|---|---|---|---|
+| 0.01 | 7.25 | 5.18 | 2.07 |
+| 0.05 | 8.73 | 5.85 | 2.88 |
+| 0.1 | 9.81 | 6.59 | 3.22 |
+| 0.2 | 11.27 | 7.84 | 3.42 |
+| 0.5 | 13.86 | 10.47 | 3.39 |
+| 1 | 16.32 | 13.10 | 3.23 |
+| 2 | 19.09 | 16.01 | 3.08 |
+| 5 | 22.97 | 19.97 | 3.00 |
+| 10 | 25.97 | 22.98 | 2.99 |
+
+Two things in the tests are looser than the first plan. The slab's length is held to 0.05 m of the
+two-corner path, since a taut path of one vertex over the middle keeping half the clearance from
+the corners is 0.02 m longer. The loss is continuous to a step of 0.5 dB over a grid of 0.001,
+since the integral's own slope near `N = 0` is steep.
+
+**Item 6, the early echoes.** A fan of 128 rays from the listener, spread by the golden spiral and
+shared by every source in an update, meets the world, and a hit joins a plane found before it where
+its normal is within a degree and its offset within 2 cm, so a wall met a hundred times is one
+plane. The planes are kept by how many rays met them, most first, to 24, so a curved surface that
+gives each ray a plane of its own does not crowd the walls out. `EchoOrder` is 0 to 2 and defaults
+to 2, and `FanRays` is 1 to 4096.
+
+A source is mirrored across each plane, and its image across each other plane for the second
+order. An echo is kept only where the line from the listener to the image meets a surface within
+five skins of where the plane puts it, with that plane's normal, and the line on from there to the
+source, or to the first bounce for the second order, is clear. The planes are infinite for the
+mirroring and the casts find where a wall ends, so a floor that stops short of the bounce gives
+no echo.
+
+Each echo is charged the spreading of its whole length, the air over it, and the square root of
+(1 - a)(1 - s) in each band at each bounce, with the absorption `a` and the scattering `s` of the
+surface the cast found. The scattered share of a bounce leaves the specular path and is the room's, so the
+tail commit sends it to `Send` and the energy the paths and the tail hold together stays under the
+source's. Echoes of one order within 0.3 ms of each other that arrive from within 2 degrees are
+one. The key names each bounce by its surface, its normal to a tenth and its offset to a quarter
+meter, so two parallel walls of one material have two keys, and it stays the same as the source
+and the listener move.
+
+The six and twelve of the item are the first order and the perpendicular pairs of the second. A
+box also has six second-order images between opposite walls, a pair of walls that face each
+other giving one for each order they are taken in, so its second order is 18 and its two orders
+together 24. The test lists all 24 from
+Allen and Berkley's formula, worked apart from the library, and holds the lengths to a
+millimeter.
+
+The fan's reach is a limit. A plane too small to take a ray of 128 gives no echo, which the test
+of a low wall on a floor shows, and a host that needs more of them raises `FanRays`.
+
+**Item 6, the room.** `RoomRays` is 0 to 8192 and defaults to 512, and 0 gives no room and no
+send. Each ray is followed to its strongest band 30 dB down, ten seconds, 5,000 bounces or a gap,
+and a bounce is thrown about the normal by the cosine law with the chance the surface's
+`Scattering` gives and is a mirror's otherwise, from a generator seeded by the ray, so a room that
+has not changed gives the same numbers. The energy in flight is added to 2.5 ms bins by band, and
+`DecayTime` is the line fitted from 5 to 25 dB below the start of Schroeder's backward sum, as ISO
+3382 reads T20, with the two crossings where fewer than three bins fall between them.
+
+**The volume and the area are not summed from the angles the rays meet the walls at.** The first
+form of the area, the sum of `r^2 / cos` over the first hits, came out far too high for the
+30 by 3 by 2 m corridor, because a few hundred grazing rays weigh too much in it. The volume is the sum of `r^3` over the first hits by the solid angle each stands for, the area
+is `4V / MFP` from the mean distance between two bounces, and both are within 0.5 percent of the
+box for the three rooms and the cathedral the test holds. The form holds for a convex room and is a
+mean for any other.
+
+**The decay of each box against Eyring**, the surfaces scattering by a half and absorbing
+0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2 and 0.3 from 63 Hz to 8 kHz, as the ratio of the traced
+time to Eyring's with the air's loss added to it, by band.
+
+| room | 63 | 125 | 250 | 500 | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|---|---|---|
+| small, 5 by 3 by 4 m | 0.957 | 0.991 | 1.008 | 1.018 | 1.024 | 1.027 | 1.032 | 1.038 |
+| hall, 30 by 10 by 20 m | 0.965 | 1.001 | 1.022 | 1.030 | 1.032 | 1.034 | 1.040 | 1.035 |
+| corridor, 30 by 3 by 2 m | 0.976 | 1.014 | 1.033 | 1.036 | 1.036 | 1.043 | 1.062 | 1.082 |
+| cathedral, 40 by 20 by 30 m, 0.04 | 0.964 | 0.971 | 0.986 | 0.997 | 1.002 | 1.004 | 1.003 | 1.000 |
+
+The Eyring times are 2.00 to 0.25 s for the small room, 8.51 to 0.71 s for the hall, 1.81 to 0.23 s
+for the corridor and 17.97 to 1.52 s for the cathedral, so the test reads a decay to 18 s. The
+fit is a little short at 63 Hz, 3 to 4 percent, because the strongest band's rays stop at 30 dB
+and the backward sum of it is cut there, which lowers the curve at 25 dB by about 1.6 dB. Specular surfaces, with no
+scattering, are up to 12 percent off in the small room, since a mirror's rays in a box fall into a
+few repeating orbits and do not fill the room, so the diffuse field Eyring assumes does not exist.
+That is the physics and not a fault of the count, and a host that needs a number near Eyring from
+a bare box gives its surfaces some scattering.
+
+**A decay that has not fallen 25 dB in the ten seconds is 20 seconds.** A band whose last 40 bins
+hold more than a 316th of its first 40 has no slope to read, and the sum cut off at the end would
+lie about it, so its `DecayTime` is the cap of 20 s. That is a room without absorption in the
+bands the air leaves above ten seconds, and a room whose time is over about 22 s. A room without
+absorption follows the air alone, 60 dB at its attenuation and the speed of sound, within 10
+percent where that is under 15 s, and the bands above 25 s are the cap, which the test holds.
+
+**The send is the room's level and does not give way to the direct sound.** `Send` in a band is
+`Level x coupling`, with the `Level` of the room
+`min(sqrt(16 pi (1 - a) / (S a)), 100) x (1 - Openness)` for the mean absorption `a` over every
+bounce, and the coupling the larger of what the walls let through and what the diffracted path
+keeps in the band. The direct gain of 1 at a meter is the free field's normalization and not a
+share of what the source emits, so the send does not depend on where the listener stands, and a
+source at the listener's side feeds the tail at the room's level, which the test holds for
+sources 0.3 m to 9 m away in the hall. The scattering reaches the send through the traced bounces,
+which take the surfaces' absorption at the rate the rays meet them and are thrown diffusely by it,
+and no second term is kept for it.
+
+**The energy test is the room's own balance.** The trace sums where the energy of every ray went,
+into the surfaces, into the air, out through a gap and still carried when the ray was stopped, and
+the four are not negative and add to one unit a ray within 0.1 percent in the three boxes and a box
+without its roof. `InternalsVisibleTo` for the tests is added to the project for it, since no host
+reads that account.
+
+**The cost** is the rays times their bounces on every `Update`, 512 rays to as many as 5,000
+bounces each, 60 to 190 ms for the four rooms above on this machine, until item 7's ticks put the
+room on a tick in sixteen and the budget a frame. The tests number 90 with the others. A source
+behind a wall of `Reduction` 40 dB feeds the tail under a fifth of what a clear source does at 1
+kHz, from the coupling, and a box of a surface with an absorption of one has only the direct path,
+no `Level` and no `Send`.

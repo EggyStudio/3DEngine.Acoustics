@@ -29,6 +29,7 @@ lands.
 | `Renderer` | The samples a host without a mixer plays, which reads each source's block through each path's delay, glided so a moving path shifts in pitch, and through the path's gains by band, with the tail of the room added as a feedback delay network of eight lines whose decay follows the room's |
 | `HrtfSet` | A measured head, read from the module's flat file by set and head name, which gives for any direction the response of each ear and the delay between them, mixed from the three measurements that surround it, so that a `Renderer` given it as its `Head` renders for the ears in `Render(int, ReadOnlySpan<float>, Span<float>, Span<float>)` and `RenderTail(Span<float>, Span<float>)` |
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
+| `ModalBody`, `Mode`, `LossFactors` and `LossFactorRow` | The ring of a struck bar or plate, whose modal frequencies, strengths and decays come from its density, its Young's modulus, its size and a loss factor, with a table of loss factors that gives each row's figure and its source and a default for a material without a row, and `Add(Span<float>, long, int, float)` to write the ring into a block of samples |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.
@@ -58,6 +59,26 @@ beside it and a note of the conversion.
 HUTUBS is never held in the repository in full. To write a head that it does not hold, run
 `python3 -I scripts/hrtf.py build --set sadie2 h3`, with `list` to see the heads of each set. The
 script needs numpy, and either h5py or pyfive to read the files.
+
+## The ring of a struck body
+
+`ModalBody.Bar` and `ModalBody.Plate` give the modes of a bar, bending or lengthwise, or of a
+hinged rectangular plate. Each `Mode` holds a frequency, the strength at the pickup per newton
+second of an impulse where the strike and the pickup stand, and a decay in nepers a second, and
+`ModalBody.Add` writes the sum into a block from the absolute sample, so that the blocks of one ring
+join without a seam. The frequencies follow the closed-form formulas and are held to the speed of
+sound in steel, glass and wood. A decay is the loss factor of the material alone, pi times the loss
+factor times the frequency, so a body held in a hand, hung from a thread or joined to another
+rings shorter than it gives.
+
+`LossFactors` is the module's own table until the Materials module holds a loss factor. Each row
+names a source that was read and keeps the figure as the source prints it, a range or one figure.
+The metals, the glass, the concrete and the brick are read from the tables of Tom Irvine's
+tutorial "Damping Properties of Materials", which copies Cremer and Heckl's Structure-Borne Sound,
+and the wood from the abstract of Bremaud et al. 2012. A material without a row, stone among them,
+takes `LossFactors.Default`, 0.005, a figure the module chooses and no source prints.
+
+![Three bars rung](.github/assets/readings/2026-12-02-item-11-rings.webp)
 
 ## Taking it into an engine
 

@@ -6,6 +6,22 @@ under `.github/assets/readings` as WebP files named by their day, each on the da
 the notes written beside them as Markdown files named the same way. A line under Done names the item
 of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
+## 2026-12-02
+
+![](.github/assets/readings/2026-12-02-item-11-rings.webp)
+Three bars of 30 by 2 by 0.5 cm, one each of steel, glass and wood, struck at 0.3 of their length
+and read at 0.7, each bending mode a stem of its velocity at the pickup per newton second on the
+first three charts, and the seconds each mode takes to fall 60 dB on the fourth, wood ringing about
+a hundredth as long as steel.
+
+Commits that day
+
+- `1709a4e` The modal frequencies, strengths and decays of a struck bar or plate come from its
+  density, its stiffness, its size and a table of loss factors with its sources, with a sheet of
+  steel, glass and wood rung.
+- `077ca43` The renderer places each path and the tail for the two ears from a measured head, SADIE
+  II, MIT KEMAR or HUTUBS, chosen by name with the Neumann KU100 as the default.
+
 ## 2026-11-30
 
 ![](.github/assets/readings/2026-11-30-item-7-impulse.webp)
