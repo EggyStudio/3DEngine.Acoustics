@@ -956,3 +956,23 @@ gives no roughness yet, so every method takes it as a number. The sheet,
 1 m/s under a load of 10 N, and a table of each pair's level at the two speeds, 68.0 and 51.0 dB
 below the unit for ground steel, 80.0 and 63.0 for lapped steel and 62.4 and 45.4 for oak, with 17.0
 dB for a tenfold in each against the printed ranges. No item is disputed.
+
+Item 15, the surface reads the body, folded into a small commit without a sheet of its own.
+`AcousticSurface` takes a `Modulus` and a `Bounce` as two trailing parameters that default to zero,
+so every existing construction stands, and `AcousticSurface.From` fills them from Materials'
+`Hardness` and `Bounce`. `AcousticSurface.Flat(poisson)` gives the flat of a contact from the
+modulus, since Materials holds no Poisson's ratio, and throws for a surface with none, and
+`AcousticSurface.Falls` gives `Contact.Bounces` at the surface's bounce, taken as the restitution of
+the pair, the mixing with the ball's own being the host's. `ModalBody.Through(surface, thickness)`
+gives the ring as it is heard from the far side of a wall, each mode's amplitude multiplied by the
+wall's `ReductionAt`, interpolated as decibels over the logarithm of the frequency between the band
+centers and held at the end bands beyond them. The decays are not changed.
+
+The tests read it against item 11's rings, the steel bar and the oak board. A wall of one index of
+30 dB holds every mode of both back by 30.00 dB to 0.01, a wall whose index rises 5 dB a band holds
+each mode back by the interpolated figure and the highest mode more than the lowest, a wall twice as
+thick holds back 6.02 dB more and one of no thickness holds back nothing, and the samples heard
+through a wall of 20 dB are 0.1 times the direct ones to 1e-5 of the peak. The wall's figures are
+chosen by the tests, and the interpolation between the band centers is the module's own choice,
+since no source read prints how a reduction index runs between its bands. I made no
+sheet, since the reading is these identities and not a spectrum. No item is disputed.

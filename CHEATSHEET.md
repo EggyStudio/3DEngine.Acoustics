@@ -37,14 +37,18 @@ float Radius { get; init; }                              // The radius in meters
 float MaxDistance { get; init; }                         // The distance in meters past which the source is silent
 
 record struct AcousticSurface                            // What a surface does to sound, the numbers of a material and the size of the wall they are applied to
-AcousticSurface(BandValues Absorption, BandValues Reduction, float ReferenceThickness, float Density, float Scattering, float Thickness);
+AcousticSurface(BandValues Absorption, BandValues Reduction, float ReferenceThickness, float Density, float Scattering, float Thickness, float Modulus = 0f, float Bounce = 0f);
 BandValues Absorption { get; init; }                     // The share of energy a bounce takes by band, 0 to 1
 BandValues Reduction { get; init; }                      // The sound reduction index in decibels by band at ReferenceThickness
 float ReferenceThickness { get; init; }                  // The thickness in meters Reduction was measured at, or zero where the loss is to come from the density
 float Density { get; init; }                             // The mass of a cubic meter in kilograms, for the mass law
 float Scattering { get; init; }                          // The share of a bounce's energy that is scattered, 0 to 1
 float Thickness { get; init; }                           // The thickness in meters of a wall that is one face, which the module charges for a ray that crosses it, or zero for the face of a solid whose thickness it reads from the ray
+float Modulus { get; init; }                             // Young's modulus in pascals, for the contact of a body with the surface, or zero where it is not given
+float Bounce { get; init; }                              // The share of the speed a body keeps on leaving the surface, 0 to 1, or zero where it is not given
 AcousticSurface From(MaterialSound sound, MaterialBody body, float thickness = 0f);  // Builds a surface from what the Materials module holds of a material
+ContactBody Flat(float poisson);                         // The surface as the flat of a contact with a ball, from its modulus
+IReadOnlyList<Impact> Falls(float speed, float gravity, int count);  // The impacts of a ball that falls again and again on the surface, which keeps Bounce of its speed at each
 BandValues ReductionAt(float thickness);                 // The loss in decibels by band of a wall of this surface at a thickness
 BandValues Transmission(float thickness);                // The amplitude factor by band of a wall of this surface at a thickness
 
@@ -187,6 +191,7 @@ double BendingShape(double root, double at);             // The free bar's bendi
 ModalBody Bar(float density, float modulus, float length, float width, float thickness, float lossFactor, float strike = 0.3f, float pickup = 0.7f, bool bending = true, int count = 12);  // A free bar of a uniform rectangular section, struck and heard at two places
 ModalBody Plate(float density, float modulus, float poisson, float length, float width, float thickness, float lossFactor, (float X, float Y) strike, (float X, float Y) pickup, int count = 12);  // A thin rectangular plate hinged along its edges, struck and heard at two places
 ModalBody Struck(ContactPulse pulse);                    // The ring this body gives when a contact strikes it, each mode scaled by the contact's impulse and by the share of the contact's spectrum at the mode's frequency
+ModalBody Through(AcousticSurface surface, float thickness);  // The ring as it is heard from the far side of a wall, each mode held back by the wall's reduction index at its own frequency
 void Add(Span<float> block, long firstSample, int sampleRate, float gain = 1f);  // Adds the ring to a block of samples
 
 record struct Mode                                       // One mode of a struck body, a pure tone that falls away by itself

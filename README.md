@@ -96,6 +96,14 @@ by half of (1 + e). Each body is struck with the same pulse, since the force is 
 `ModalBody.Struck(ContactPulse)` gives each its ring, and `Contact.Bounces` gives the impacts of a
 ball falling again and again at the speed of e times the one before.
 
+An `AcousticSurface` made from Materials carries the material's modulus and bounce, so
+`AcousticSurface.Flat` gives the flat of a contact and `AcousticSurface.Falls` the impacts of a ball
+that keeps the bounce of its speed at each. A struck wall is heard from its far side with
+`ModalBody.Through`, which holds each mode back by the wall's reduction index at the mode's
+frequency, read in a straight line of decibels over the logarithm of the frequency between the band
+centers, and by 6 dB more for a wall twice as thick. Materials gives no Poisson's ratio, so a host
+passes it to `Flat`.
+
 The mass of a flat is taken as infinite, which is a plate far heavier than the ball, and the delay
 of half the contact between the force's center and the ring's start is not applied.
 

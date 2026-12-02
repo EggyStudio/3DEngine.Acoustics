@@ -283,6 +283,42 @@ public sealed class ModalBody
         return new ModalBody(modes);
     }
 
+    /// <summary>The ring as it is heard from the far side of a wall, each mode held back by the
+    /// wall's reduction index at its own frequency.</summary>
+    /// <remarks>
+    /// The index is given at the band centers, and between two of them it is taken as a straight
+    /// line of decibels over the logarithm of the frequency, and beyond the first and the last as
+    /// that band's value. The decay is the body's and is not changed, since the wall holds back the
+    /// sound and does not damp the ring.
+    /// </remarks>
+    /// <param name="surface">The wall's surface.</param>
+    /// <param name="thickness">The wall's thickness in meters.</param>
+    public ModalBody Through(AcousticSurface surface, float thickness)
+    {
+        var loss = surface.ReductionAt(thickness);
+        var centers = Materials.BandValues.Frequencies;
+        var modes = new Mode[_modes.Length];
+        for (var i = 0; i < modes.Length; i++)
+        {
+            var mode = _modes[i];
+            var decibels = LossAt(loss, centers, mode.Frequency);
+            modes[i] = mode with { Amplitude = mode.Amplitude * MathF.Pow(10f, -decibels / 20f) };
+        }
+
+        return new ModalBody(modes);
+    }
+
+    private static float LossAt(Materials.BandValues loss, IReadOnlyList<float> centers, float frequency)
+    {
+        if (frequency <= centers[0]) return loss[0];
+        var last = centers.Count - 1;
+        if (frequency >= centers[last]) return loss[last];
+        var band = 0;
+        while (frequency > centers[band + 1]) band++;
+        var along = MathF.Log(frequency / centers[band]) / MathF.Log(centers[band + 1] / centers[band]);
+        return loss[band] + along * (loss[band + 1] - loss[band]);
+    }
+
     /// <summary>Adds the ring to a block of samples.</summary>
     /// <remarks>
     /// A mode above the Nyquist frequency is not added, and one that has fallen 120 decibels by

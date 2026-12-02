@@ -37,6 +37,8 @@ the speed, 17 in all three against the 12 to 22 and the 14 to 19 the two measure
 
 Commits that day
 
+- `90543c8` Rubbing gives the force that sliding and rolling put into a ringing body from the
+  friction, the load, a stated roughness and the speed, by the printed law of the sound level.
 - `246d1af` A source that makes its own samples from the rings of struck bodies and from filtered
   noise fills the mono block the renderer takes, the same in any split of its blocks.
 - `55348bd` The sound of two bodies in contact is set by the Hertz contact time from their moduli,
