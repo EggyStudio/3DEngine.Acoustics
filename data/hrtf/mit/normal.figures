@@ -1,0 +1,21 @@
+# azimuth and elevation of the direction in degrees, interaural time in
+# microseconds, positive where the left ear hears later, and interaural level in
+# decibels, positive where the left ear is louder, read by scripts/hrtf.py from
+# the responses of the SOFA file as it is.
+0.0000 0.0000 -0.00 0.00
+30.0000 0.0000 -287.64 8.45
+60.0000 0.0000 -602.87 13.94
+90.0000 0.0000 -702.46 11.79
+120.0000 0.0000 -593.58 14.36
+150.0000 0.0000 -256.41 6.10
+180.0000 0.0000 0.00 0.00
+210.0000 0.0000 256.41 -6.10
+240.0000 0.0000 593.58 -14.36
+270.0000 0.0000 702.46 -11.79
+300.0000 0.0000 602.87 -13.94
+330.0000 0.0000 287.64 -8.45
+0.0000 50.0000 0.00 0.00
+90.0000 40.0000 -558.41 11.84
+270.0000 40.0000 558.41 -11.84
+180.0000 40.0000 0.00 0.00
+0.0000 -30.0000 0.00 0.00

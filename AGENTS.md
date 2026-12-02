@@ -38,6 +38,8 @@ runs the tests on Linux, Windows and macOS on every push (NORM.md, N 6.1 and N 6
 | `Acoustics` | The library, `Acoustics.csproj`, whose assembly and package id are `3DEngine.Acoustics` and whose package is never published |
 | `Acoustics.Tests` | The xunit tests of the library |
 | `build` | The version, `version.txt`'s major and minor set by hand and `version.sh`, which prints it with the patch counted from the history |
+| `data/hrtf` | The measured heads the renderer places sounds with, each as the flat file `scripts/hrtf.py` writes, with the figures its tests read and the license and notice of its set beside it |
+| `scripts` | `hrtf.py`, which fetches the published SOFA measurements and writes the flat files |
 | `modules` | The Tools module as a git submodule, `modules/Tools`, whose checks of a module the tests take and the library does not |
 | `modules/Materials` | The Materials module as a git submodule, whose band values and published wall figures the library and its tests take |
 

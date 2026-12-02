@@ -1,0 +1,19 @@
+SADIE II, head d2: KEMAR dummy head, 8802 directions
+
+Copyright 2018, University of York. The measurements are licensed under the Apache
+License, Version 2.0, whose text is LICENSE-2.0.txt beside this file. They were
+measured by the AudioLab of the Department of Electronic Engineering, University of
+York, as described in Armstrong, C., Thresh, L., Murphy, D. and Kearney, G. (2018),
+"A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case Study of
+the SADIE II Database", Applied Sciences 8(11), https://doi.org/10.3390/app8112029.
+The database is at https://www.york.ac.uk/sadie-project/database.html.
+
+The flat file d2.ahrf was written by scripts/hrtf.py from the SOFA file at
+https://zenodo.org/api/records/12092466/files/D2_HRIR_SOFA.zip/content
+and is changed from it. The 8802 responses of 256 samples at 48000 Hz are
+advanced so that the onset of each lies at a fixed sample and the delay of each ear is
+stored apart, the responses are scaled by one number so that the mean magnitude from 200
+to 600 Hz is one, and the samples are stored as 16 bit integers. Nothing else is changed.
+
+What the file says of itself. License: Copyright 2018, University of York, Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+Organization: AudioLab, Department of Electronic Engineering, University of York, United Kingdom.

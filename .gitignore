@@ -33,3 +33,14 @@ desktop.ini
 
 # Every picture made while working, read and pruned by day (N 4.10).
 /.github/dump/
+
+# Heads that scripts/hrtf.py fetches and writes but the repository does not hold. The ones it holds
+# are named here, with their licenses (README.md says which).
+/data/hrtf/*/*
+!/data/hrtf/sadie2/LICENSE-2.0.txt
+!/data/hrtf/sadie2/d1.*
+!/data/hrtf/sadie2/d2.*
+!/data/hrtf/mit/normal.*
+!/data/hrtf/mit/large.*
+!/data/hrtf/hutubs/LICENSE-CC-BY-4.0.txt
+!/data/hrtf/hutubs/pp96.*

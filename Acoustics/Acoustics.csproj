@@ -31,4 +31,12 @@
         <Error Text="The Materials submodule is not fetched. Run git submodule update --init modules/Materials." />
     </Target>
 
+    <!-- The measured heads the stereo render hears through, beside the built library where
+         HrtfSet.DefaultDirectory looks. Those the repository holds are copied, and any other that
+         scripts/hrtf.py has fetched into the folder goes with them. -->
+    <ItemGroup>
+        <Content Include="..\data\hrtf\**\*" Link="data\hrtf\%(RecursiveDir)%(Filename)%(Extension)"
+                 CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

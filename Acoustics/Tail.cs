@@ -143,6 +143,51 @@ internal sealed class Tail
         }
     }
 
+    /// <summary>
+    /// Runs a block through the network and writes what each of the eight lines gives to its own
+    /// block, for a renderer that places the lines apart.
+    /// </summary>
+    /// <remarks>
+    /// The lines of the two networks of a crossfade are faded the same way as the sum is, so the
+    /// sum of the blocks equals the sum <see cref="Process"/> adds. A tail not yet built writes
+    /// silence.
+    /// </remarks>
+    internal void ProcessLines(ReadOnlySpan<float> input, float[][] lines)
+    {
+        for (var n = 0; n < input.Length; n++)
+        {
+            if (_active is null)
+            {
+                for (var line = 0; line < Lines; line++) lines[line][n] = 0f;
+                continue;
+            }
+
+            var x = input[n];
+            _active.Run(x);
+            if (_next is null)
+            {
+                for (var line = 0; line < Lines; line++) lines[line][n] = _active.Heard(line);
+                continue;
+            }
+
+            _next.Run(x);
+            var angle = 0.5f * MathF.PI * _fadePosition / _fadeLength;
+            var cos = MathF.Cos(angle);
+            var sin = MathF.Sin(angle);
+            for (var line = 0; line < Lines; line++)
+                lines[line][n] = _active.Heard(line) * cos + _next.Heard(line) * sin;
+            if (++_fadePosition < _fadeLength) continue;
+
+            _active = _next;
+            _next = null;
+            if (_pending is { } pending)
+            {
+                _pending = null;
+                SetRoom(pending);
+            }
+        }
+    }
+
     // The nearest primes to eight spreads of the mean free path's time, each a different one.
     private int[] Choose(float meanFreePath)
     {
@@ -216,25 +261,34 @@ internal sealed class Tail
 
         internal float Step(float input)
         {
+            Run(input);
+            var heard = 0f;
+            for (var line = 0; line < Lines; line++) heard += _taken[line] * Out[line];
+            return heard * Root;
+        }
+
+        // One sample through the lines, after which Heard has what each line gave.
+        internal void Run(float input)
+        {
             if (_phase == 0)
                 foreach (var line in _lines) line.Design(Margin);
             _phase = (_phase + 1) % Voice.Chunk;
 
             var sum = 0f;
-            var heard = 0f;
             for (var line = 0; line < Lines; line++)
             {
                 var value = _lines[line].Pass();
                 _taken[line] = value;
                 sum += value;
-                heard += value * Out[line];
             }
 
             var spread = sum * (2f / Lines);
             var fed = input * Root;
             for (var line = 0; line < Lines; line++) _lines[line].Push(_taken[line] - spread + fed * In[line]);
-            return heard * Root;
         }
+
+        // What a line adds to the sum the network gives, as it is read.
+        internal float Heard(int line) => _taken[line] * Out[line] * Root;
 
         private void Decibels(int line, BandValues decay, Span<float> db)
         {

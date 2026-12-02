@@ -1,0 +1,21 @@
+HUTUBS, head pp96: Subject 96, measured, 440 directions
+
+Brinkmann, F., Dinakaran, M., Pelzer, R., Grosche, P., Voss, D. and Weinzierl, S.
+(2019), "A Cross-Evaluated Database of Measured and Simulated HRTFs Including 3D
+Head Meshes, Anthropometric Features, and Headphone Impulse Responses", Journal of
+the Audio Engineering Society 67(9), 705-718. The database of the Audio Communication
+Group of the Technische Universitaet Berlin is licensed under the Creative Commons
+Attribution 4.0 International license, whose legal code is LICENSE-CC-BY-4.0.txt
+beside this file, https://creativecommons.org/licenses/by/4.0/. It is published at
+https://doi.org/10.14279/depositonce-8487. Subject 96 is the FABIAN head and torso
+simulator. Only the measured responses are converted, not the simulated ones.
+
+The flat file pp96.ahrf was written by scripts/hrtf.py from the SOFA file at
+https://depositonce.tu-berlin.de/bitstreams/9f8b8874-c567-43fa-9085-eac010599a66/download
+and is changed from it. The 440 responses of 256 samples at 44100 Hz are
+advanced so that the onset of each lies at a fixed sample and the delay of each ear is
+stored apart, the responses are scaled by one number so that the mean magnitude from 200
+to 600 Hz is one, and the samples are stored as 16 bit integers. Nothing else is changed.
+
+What the file says of itself. License: cc-by 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Organization: Audio Communication Group, Technical University Berlin; HUAWEI Munich Research Center; Sennheiser

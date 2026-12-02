@@ -65,6 +65,18 @@ internal sealed class Voice
     /// <summary>The bounces of a reflection.</summary>
     internal int Order { get; init; }
 
+    /// <summary>The samples <see cref="Fill"/> reads before the path's delay, which a response that
+    /// places the voice makes up by its own lead.</summary>
+    internal float Advance { get; set; }
+
+    /// <summary>Where the voice is heard from and how it is placed, kept as the paths give
+    /// it.</summary>
+    internal Placement Place { get; } = new();
+
+    /// <summary>How loud the voice is as it stands, which ranks it against others for a filter of
+    /// its own.</summary>
+    internal float Strength => _level * MathF.Max(_fade, _fadeTo);
+
     /// <summary>The delay the voice is gliding to, in samples.</summary>
     internal float Target => _target;
 
@@ -131,37 +143,46 @@ internal sealed class Voice
     /// </remarks>
     internal void Render(DelayLine line, long start, Span<float> output)
     {
-        var fadeStep = 1f / _ramp;
-        for (var i = 0; i < output.Length; i++)
+        for (var i = 0; i < output.Length; i++) output[i] += Next(line, start + i, 0f);
+    }
+
+    /// <summary>Writes the voice's samples to a block in place of what it held, for a renderer
+    /// that places them.</summary>
+    internal void Fill(DelayLine line, long start, Span<float> output)
+    {
+        for (var i = 0; i < output.Length; i++) output[i] = Next(line, start + i, Advance);
+    }
+
+    private float Next(DelayLine line, long at, float advance)
+    {
+        if (_phase == 0 || !_designed)
         {
-            if (_phase == 0 || !_designed)
+            if (_gain.Moving || !_designed)
             {
-                if (_gain.Moving || !_designed)
-                {
-                    _gain.Advance(Chunk);
-                    _gain.Shape(_shape);
-                    _filter.Set(_shape);
-                    _designed = true;
-                }
-
-                _levelStep = (FromDecibels(_gain.Mean) - _level) / (Chunk - _phase);
+                _gain.Advance(Chunk);
+                _gain.Shape(_shape);
+                _filter.Set(_shape);
+                _designed = true;
             }
 
-            _phase = (_phase + 1) % Chunk;
-
-            if (_glideLeft > 0)
-            {
-                _delay += _slope;
-                if (--_glideLeft == 0) _delay = _target;
-            }
-
-            if (_fade < _fadeTo) _fade = MathF.Min(_fade + fadeStep, _fadeTo);
-            else if (_fade > _fadeTo) _fade = MathF.Max(_fade - fadeStep, _fadeTo);
-
-            _level += _levelStep;
-            var sample = line.Read(start + i, _delay);
-            output[i] += _filter.Process(sample) * _level * _fade;
+            _levelStep = (FromDecibels(_gain.Mean) - _level) / (Chunk - _phase);
         }
+
+        _phase = (_phase + 1) % Chunk;
+
+        if (_glideLeft > 0)
+        {
+            _delay += _slope;
+            if (--_glideLeft == 0) _delay = _target;
+        }
+
+        var fadeStep = 1f / _ramp;
+        if (_fade < _fadeTo) _fade = MathF.Min(_fade + fadeStep, _fadeTo);
+        else if (_fade > _fadeTo) _fade = MathF.Max(_fade - fadeStep, _fadeTo);
+
+        _level += _levelStep;
+        var sample = line.Read(at, MathF.Max(_delay - advance, DelayLine.Shortest));
+        return _filter.Process(sample) * _level * _fade;
     }
 
     private static float FromDecibels(float db) => db <= BandFilter.FloorDb + 1f ? 0f : MathF.Pow(10f, db / 20f);

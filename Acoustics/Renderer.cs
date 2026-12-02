@@ -1,3 +1,4 @@
+using System.Numerics;
 using Materials;
 
 namespace Acoustics;
@@ -8,21 +9,28 @@ namespace Acoustics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A host gives each source's block of mono samples to <see cref="Render"/>, which adds what the
-/// listener hears of it by its paths to an output block, and then calls <see cref="RenderTail"/>
-/// once for the same block length, which adds the room's tail of every source and the ends of the
-/// sources that were removed. Each path is a read of the source's own delay line, kept under the
-/// path's key, so a path found again glides to its new delay at the rate its length changes, which
-/// is the Doppler shift, and a path that appears or goes fades over <see cref="RampSeconds"/>.
+/// A host gives each source's block of mono samples to
+/// <see cref="Render(int, ReadOnlySpan{float}, Span{float})"/>, which adds what the listener
+/// hears of it by its paths to an output block, and then calls
+/// <see cref="RenderTail(Span{float})"/> once for the same block length, which adds the room's
+/// tail of every source and the ends of the sources that were removed. Each path is a read of the
+/// source's own delay line, kept under the path's key, so a path found again glides to its new
+/// delay at the rate its length changes, which is the Doppler shift, and a path that appears or
+/// goes fades over <see cref="RampSeconds"/>.
 /// A path whose key changes beside one that has gone, within a millisecond of its delay, is taken
 /// as the same path, so an echo that swaps planes as the listener walks is glided and not
 /// faded.
 /// </para>
 /// <para>
-/// The output is one channel, the sum the listener would hear with no head and no speakers. The
-/// paths' arrival directions are for the speaker and head-related renderers that place them.
-/// The renderer reads no clock and no thread, so a block's samples depend only on the calls made
-/// before it, and it is not safe to use from two threads.
+/// The output of <see cref="Render(int, ReadOnlySpan{float}, Span{float})"/> is one channel, the
+/// sum the listener would hear with no head and no speakers. A host that gives the renderer a
+/// <see cref="Head"/> and the <see cref="SetListener">listener</see> calls the two overloads that
+/// take a left and a right block, and hears each path from the direction it arrives, through the
+/// head's responses. The renderer reads no clock and no thread, so a block's samples depend only on
+/// the calls made before it, and it is not safe to use from two threads.
+/// </para>
+/// <para>
+/// A round is a run of source blocks and the tail's, all mono or all stereo.
 /// </para>
 /// </remarks>
 public sealed class Renderer
@@ -50,6 +58,12 @@ public sealed class Renderer
     private float[] _scratch = new float[1024];
     private float _speed = new Air().SpeedOfSound;
     private Room _room;
+    private HrtfSet? _head;
+    private Ears? _ears;
+    private Listener _listener = new(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY, Vector3.Zero);
+    private bool _chosen;
+    private readonly List<Voice> _all = [];
+    private readonly float[][] _lines = new float[Tail.Lines][];
 
     /// <summary>A renderer for a sample rate.</summary>
     /// <param name="sampleRate">The samples a second, 8,000 to 192,000.</param>
@@ -81,6 +95,38 @@ public sealed class Renderer
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The speed of sound is above zero.");
     }
+
+    /// <summary>The head the stereo overloads hear through, or none.</summary>
+    /// <remarks>
+    /// The head is read at the renderer's rate, so a set is opened with
+    /// <see cref="HrtfSet.Open"/> and the renderer's <see cref="SampleRate"/>. A head that is set
+    /// again starts every path over on the new head's filters, over the ramp.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The head's rate is not the renderer's.</exception>
+    public HrtfSet? Head
+    {
+        get => _head;
+        set
+        {
+            if (value is not null && value.SampleRate != SampleRate)
+                throw new ArgumentException("The head is opened at the renderer's sample rate.", nameof(value));
+            _head = value;
+            _ears = value is null ? null : new Ears(value, _ramp);
+            foreach (var source in _sources.Values) Attune(source);
+            foreach (var (_, source) in _gone) Attune(source);
+        }
+    }
+
+    /// <summary>Gives the renderer the listener, whose axes turn each path's arrival into the
+    /// head's.</summary>
+    /// <remarks>
+    /// It is read for the stereo overloads, a chunk of 64 samples at a time, so a head that turns
+    /// is heard to turn without a step. A renderer that is never given one has a listener at the
+    /// origin facing down z with y up.
+    /// </remarks>
+    /// <param name="listener">The listener, as the host gives it to
+    /// <see cref="Propagation"/>.</param>
+    public void SetListener(in Listener listener) => _listener = listener;
 
     /// <summary>The room the tail is of.</summary>
     public Room Room => _room;
@@ -147,6 +193,7 @@ public sealed class Renderer
                 source.Line.Reserve(path.Delay * rate + 1f);
                 voice.Retarget(path.Delay * rate, db, now - voice.Answered);
                 voice.Answered = now;
+                voice.Place.Aim(path.Arrival, _ramp);
             }
             else
             {
@@ -182,6 +229,7 @@ public sealed class Renderer
             source.Line.Reserve(path.Delay * rate + 1f);
             best.Retarget(path.Delay * rate, db, now - best.Answered);
             best.Answered = now;
+            best.Place.Aim(path.Arrival, _ramp);
         }
 
         foreach (var path in fresh)
@@ -196,6 +244,8 @@ public sealed class Renderer
             BandGain.ToDecibels(path.Gain, db);
             source.Line.Reserve(path.Delay * rate + 1f);
             voice.Start(path.Delay * rate, db);
+            voice.Place.Aim(path.Arrival, _ramp);
+            voice.Advance = Advance;
             source.Voices[path.Key] = voice;
             used.Add(path.Key);
         }
@@ -211,8 +261,8 @@ public sealed class Renderer
     /// <summary>Lets a source's paths and its feed to the tail fade out, and forgets it once they
     /// have.</summary>
     /// <remarks>
-    /// The fade runs in <see cref="RenderTail"/>, over the samples the source played before it
-    /// was removed.
+    /// The fade runs in <see cref="RenderTail(Span{float})"/>, over the samples the source played
+    /// before it was removed.
     /// </remarks>
     /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
     public void RemoveSource(int sourceId)
@@ -228,9 +278,9 @@ public sealed class Renderer
     /// feeds the tail to the block the tail is made from.
     /// </summary>
     /// <remarks>
-    /// Every source of one block has the same length, and <see cref="RenderTail"/> follows them
-    /// with an output of that length. A source the renderer has not seen has no path and is heard
-    /// by nothing until <see cref="SetPaths"/> gives it some.
+    /// Every source of one block has the same length, and <see cref="RenderTail(Span{float})"/>
+    /// follows them with an output of that length. A source the renderer has not seen has no path
+    /// and is heard by nothing until <see cref="SetPaths"/> gives it some.
     /// </remarks>
     /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
     /// <param name="input">The source's mono samples.</param>
@@ -248,8 +298,9 @@ public sealed class Renderer
 
     /// <summary>Adds the room's tail of every source, and the fading ends of the sources that were
     /// removed, to a block.</summary>
-    /// <param name="output">The block, as long as the blocks of <see cref="Render"/> since the
-    /// last call, or any length where there were none.</param>
+    /// <param name="output">The block, as long as the blocks of
+    /// <see cref="Render(int, ReadOnlySpan{float}, Span{float})"/> since the last call, or any
+    /// length where there were none.</param>
     /// <exception cref="ArgumentException">
     /// The block is of another length than the sources'.
     /// </exception>
@@ -276,6 +327,141 @@ public sealed class Renderer
         _busCount = 0;
     }
 
+    /// <summary>
+    /// Adds what the listener's two ears hear of a source's block by its paths to the two outputs,
+    /// each path from the direction it arrives, and what it feeds the tail to the block the tail
+    /// is made from.
+    /// </summary>
+    /// <remarks>
+    /// The paths that stand strongest, sixteen at most, are heard through a filter each, and the
+    /// rest through twelve fixed speakers about the head, so the cost has a bound however many
+    /// paths there are. Every source of one round has the same length, and
+    /// <see cref="RenderTail(Span{float}, Span{float})"/> follows them.
+    /// </remarks>
+    /// <param name="sourceId">The <see cref="SoundSource.Id"/>.</param>
+    /// <param name="input">The source's mono samples.</param>
+    /// <param name="left">The left ear's block, as long as <paramref name="input"/>.</param>
+    /// <param name="right">The right ear's block, as long as <paramref name="input"/>.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The renderer has no <see cref="Head"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">The blocks differ in length, or another source's block
+    /// of this round was of another length.</exception>
+    public void Render(int sourceId, ReadOnlySpan<float> input, Span<float> left, Span<float> right)
+    {
+        if (_ears is null) throw new InvalidOperationException("The renderer has no head to hear through.");
+        if (input.Length != left.Length || input.Length != right.Length)
+            throw new ArgumentException("The input and the two outputs are of one length.", nameof(left));
+        Open(input.Length);
+        Choose();
+        PlayEars(Get(sourceId), input, left, right);
+    }
+
+    /// <summary>Adds the room's tail of every source, and the fading ends of the sources that were
+    /// removed, to the two ears' blocks.</summary>
+    /// <remarks>
+    /// The eight lines of the tail are heard from the corners of a cube about the head, so the tail
+    /// is round the listener and not in one place.
+    /// </remarks>
+    /// <param name="left">The left ear's block, as long as the blocks of
+    /// <see cref="Render(int, ReadOnlySpan{float}, Span{float}, Span{float})"/> since the last
+    /// call.</param>
+    /// <param name="right">The right ear's block, as long as <paramref name="left"/>.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The renderer has no <see cref="Head"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">The blocks differ in length from each other or from the
+    /// sources'.</exception>
+    public void RenderTail(Span<float> left, Span<float> right)
+    {
+        if (_ears is null) throw new InvalidOperationException("The renderer has no head to hear through.");
+        if (left.Length != right.Length)
+            throw new ArgumentException("The two ears' blocks are of one length.", nameof(right));
+        if (_busCount != 0 && _busCount != left.Length)
+            throw new ArgumentException("The tail's block is as long as the sources' blocks.", nameof(left));
+        var length = left.Length;
+        Open(length);
+        Choose();
+
+        if (_gone.Count > 0)
+        {
+            if (_scratch.Length < length) _scratch = new float[length];
+            var silence = _scratch.AsSpan(0, length);
+            silence.Clear();
+            for (var i = _gone.Count - 1; i >= 0; i--)
+            {
+                var source = _gone[i].Source;
+                PlayEars(source, silence, left, right);
+                if (source.Voices.Count == 0 && (source.Feed?.Done ?? true)) _gone.RemoveAt(i);
+            }
+        }
+
+        for (var line = 0; line < Tail.Lines; line++)
+            if (_lines[line] is null || _lines[line].Length < length) _lines[line] = new float[length];
+        _tail.ProcessLines(_bus.AsSpan(0, length), _lines);
+        _ears.AddLines(_lines, length);
+        _ears.Finish(length, left, right);
+        _busCount = 0;
+        _chosen = false;
+    }
+
+    // The samples the read of a path is taken before its delay, which the head's response and the
+    // delay line of the ears put back.
+    private float Advance => _head is null ? 0f : _head.Lead + Ear.Base;
+
+    private void Attune(SourceVoices source)
+    {
+        foreach (var voice in source.Voices.Values)
+        {
+            voice.Advance = Advance;
+            _ears?.Release(voice.Place);
+            voice.Place.Mix = 0f;
+            voice.Place.Phase = 0;
+            voice.Place.Panned = false;
+        }
+
+        if (source.Feed is { } feed) feed.Advance = Advance;
+    }
+
+    // Chooses the paths that have a filter of their own, once a round.
+    private void Choose()
+    {
+        if (_chosen) return;
+        _chosen = true;
+        _all.Clear();
+        foreach (var source in _sources.Values) _all.AddRange(source.Voices.Values);
+        foreach (var (_, source) in _gone) _all.AddRange(source.Voices.Values);
+        _ears!.Choose(_all);
+    }
+
+    private void PlayEars(SourceVoices source, ReadOnlySpan<float> input, Span<float> left, Span<float> right)
+    {
+        source.Line.Write(input);
+        var start = source.Line.Written - input.Length;
+        if (_scratch.Length < input.Length) _scratch = new float[input.Length];
+        var block = _scratch.AsSpan(0, input.Length);
+        List<int>? done = null;
+        foreach (var voice in source.Voices.Values)
+        {
+            voice.Fill(source.Line, start, block);
+            _ears!.Add(voice, block, _listener, left, right);
+            if (voice.Done) (done ??= []).Add(voice.Key);
+        }
+
+        if (done is not null)
+            foreach (var key in done)
+            {
+                _ears!.Release(source.Voices[key].Place);
+                source.Voices.Remove(key);
+            }
+
+        if (source.Feed is { } feed)
+        {
+            feed.Fill(source.Line, start, block);
+            for (var i = 0; i < block.Length; i++) _bus[i] += block[i];
+        }
+    }
+
     private void Open(int length)
     {
         if (_busCount != 0 && _busCount != length)
@@ -285,6 +471,7 @@ public sealed class Renderer
             if (_bus.Length < length) _bus = new float[length];
             Array.Clear(_bus, 0, length);
             _busCount = length;
+            _ears?.Begin(length);
         }
     }
 
@@ -332,6 +519,7 @@ public sealed class Renderer
         {
             source.Feed = new Voice(_design, _ramp, (int)(LongestInterval * SampleRate)) { Kind = PathKind.Direct, Answered = now };
             source.Feed.Start(delay, db);
+            source.Feed.Advance = Advance;
             return;
         }
 

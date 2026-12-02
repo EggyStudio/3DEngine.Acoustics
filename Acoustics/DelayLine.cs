@@ -54,6 +54,13 @@ internal sealed class DelayLine
         _ring = grown;
     }
 
+    /// <summary>Empties the line, which then holds silence for as far back as it is read.</summary>
+    internal void Clear()
+    {
+        Array.Clear(_ring);
+        _written = 0;
+    }
+
     /// <summary>Appends one sample.</summary>
     internal void Write(float sample) => _ring[_written++ & (_ring.Length - 1)] = sample;
 

@@ -124,6 +124,13 @@ part at a time, the way a sound travels first.
     as the Reply says. The second commit, the ears, is held on the choice of set above this review
     and nothing of it is written.
 
+    The choice of set is made, Decision 5 of 2026-12-02: all three measured sets ship, SADIE II, MIT
+    KEMAR and HUTUBS, each converted by the script with its license beside it, the game choosing by
+    name and SADIE II's first dummy head, the Neumann KU100, the default. The second commit reads
+    each set's interaural time and level against the set's own figures, states each flat file's size
+    and the time the script takes, and keeps the files under the module's data folder named by set
+    and head.
+
 9. **A diffracted path never crosses a surface, one commit.** Found on 2026-11-30 by item 5's scan.
     With two thin offset walls, 409 of 1,165 scanned listener places give a path with a leg that
     crosses a wall, the same before cf0f424, so the scan reads only paths whose legs are all clear.
@@ -217,11 +224,17 @@ part at a time, the way a sound travels first.
     places gain a path, the farthest vertex reads 0.150, 0.145 and 0.069 against 0.2, the walk flips
     no key, and two box places are 0.066 m longer where the coarse path takes the horizontal edge
     for the vertical, two routes within 0.07 m the polish cannot switch, listed as the one fault;
-    143 tests. Accepted on the length rule with that fault listed. The benchmark line gives the
-    time a path by scene for the three states and the store's cold and warm cost, taken under a
-    load that was not quiet, the walls from 82.7 to 79.9 to 60.4 ms alone and 40.4 shared, the slab
-    16.6, 15.5, 13.4 and 9.1, the box 7.6, 6.7, 6.3 and 5.8, the closed room unchanged by paths as
-    the control. Done.
+    143 tests. Accepted on the length rule with that fault listed. The benchmark line gives the time
+    a path by scene for the three states and the store's cold and warm cost, taken under a load that
+    was not quiet, the walls from 82.7 to 79.9 to 60.4 ms alone and 40.4 shared, the slab 16.6,
+    15.5, 13.4 and 9.1, the box 7.6, 6.7, 6.3 and 5.8, the closed room unchanged by paths as the
+    control. Done. Done at 943052e on 2026-12-01, pushed at 00:20 after one amend for an item's
+    number in its sentence, 143 tests. Processor ms a place over 2a8d658, af8884e, 54a5203 alone and
+    shared, the walls 82.7, 79.9, 60.4 and 40.4, the slab 16.6, 15.5, 13.4 and 9.1, the box 7.6,
+    6.7, 6.3 and 5.8, the closed room 14.7, 14.1, 15.8 and 6.5, read under a load of 8 to 9 with the
+    closed room as the control so the figures stand in order only; the shared store cold and warm,
+    the walls 70.9 and 36.9, the slab 63.9 and 49.5, the box 12.4 and 3.6, the closed room 20.3 and
+    6.6.
 
 ## Verdicts
 
@@ -240,6 +253,15 @@ No verdict is open.
 
 4. **The way a sound travels comes first,** then the materials' sound, then the sounds of contact,
     then made sources, each its own item after the one before is reviewed.
+
+5. **The ears ship with every measured set, the game choosing.** Chosen on 2026-12-02 at 08:40 for
+    item 8's second commit. The module carries the SADIE II set (University of York, Apache 2.0, the
+    license text, the copyright notice and a note of the conversion kept beside the files), the MIT
+    KEMAR set (free with attribution) and the HUTUBS set (TU Berlin, CC BY 4.0), each written by the
+    module's script to its flat file with the set's license and attribution kept beside it, a game
+    choosing a set and a head by name with SADIE II's first dummy head, the Neumann KU100, as the
+    default where none is chosen. The phase-weighted first order of the Atmosphere module is a
+    matter of that module's Decision 11.
 
 ## Replies
 
@@ -1112,3 +1134,78 @@ and 21.6 and 13.5 with no store. A second search of a place costs half or less o
 the store is shared, in the walls, box and closed room, and four fifths in the slab. The first
 reading of each scene carries the one-time compile of the code it runs. A rerun on a quiet machine
 gives the absolute times, if the owner asks for them. The item is done.
+
+Item 8's second Reply, the ears, which `HrtfSet` and the stereo `Renderer` hold, 179 tests.
+
+The set is the choice of Decision 5 as corrected. SADIE II is under Apache 2.0, with its license
+text, its copyright notice and a note of the conversion beside the files, MIT KEMAR is free with
+attribution and HUTUBS is CC BY 4.0. A game names a head by its set, as `sadie2/d1`, and the
+default is D1, the Neumann KU100. `scripts/hrtf.py` fetches each SOFA file from where its authors
+publish it, and the repository never holds one as it was published. The README says which sets the
+repository holds and which the script fetches:
+
+    held     sadie2 d1 and d2, mit normal and large, hutubs pp96
+    fetched  sadie2 h3 to h20, hutubs pp1 to pp95
+
+HUTUBS is held as its one head, the FABIAN simulator, and never in full. The flat file of each head
+and the time the script took to write it from the cached source, then the whole run:
+
+    sadie2/d1    9,154,108 bytes   3.0 s
+    sadie2/d2    9,154,108 bytes   2.2 s
+    mit/normal   1,465,468 bytes   0.3 s
+    mit/large    1,465,468 bytes   0.3 s
+    hutubs/pp96    457,628 bytes   0.6 s
+
+The five files with their figures and notices are 21 MB. The run of `build --shipped` over the
+cached sources is 7.0 s, which includes fetching the two license texts. A run that fetches the
+sources too took 38 s, taken before the alignment below was changed, which did not change what
+is fetched. The files are the same bytes on every run.
+
+The interaural time and level are read against each set's own figures. The script writes, for 17
+directions, the time and level it reads from the raw SOFA responses, the time by the correlation
+of the two ears each low-passed at 1.5 kHz and the level by the energy ratio. The test reads the
+same two figures from what the library mixes for the same direction and holds them to 1.5 us and
+0.05 dB. The worst of the 17 directions, by head:
+
+    sadie2/d1     0.85 us   0.034 dB
+    sadie2/d2     1.11 us   0.034 dB
+    mit/normal    0.03 us   0.003 dB
+    mit/large     0.06 us   0.003 dB
+    hutubs/pp96   0.07 us   0.005 dB
+
+The sign is the left ear hearing later where the time is positive, so a source on the left reads
+negative, d1 at 90 degrees giving -798 us and 15.7 dB. The time first read with the opposite sign
+in the test, and the figures were corrected, not the rendering.
+
+Each response is aligned by the group delay and not by the peak or an envelope. Aligned by the raw
+peak or by the crossing of a 3 kHz envelope, neighbouring directions of a set jump by tens of
+samples, 45 to 270 jumps over 2 samples and residuals of 4 to 9 samples, since the peak moves
+between ripples. The script takes the arrival of each ear as the group delay over 500 to 4,000 Hz,
+plus the set's median distance of the peak from it, and advances each response so the pulse lies at
+sample 64. Neighbouring directions then agree to 0.5 sample at most, 0.29 at the 99th percentile,
+and a step of 0.1 degree through the hull moves the response by 0.045 of its norm at most, which
+the test holds under 0.1. The 64 samples before the pulse keep the swell of low frequencies that
+the interaural figures need, and a lead of 16 gave 25 us and 0.31 dB.
+
+The lead has a cost the item's text did not name. A voice reads its source `Lead + Base + 2`
+samples before the path's delay, about 68, so a source nearer than 1.4 ms of path, 0.49 m, is
+clamped and is heard late by the difference. The README says it.
+
+The three directions about a path are kept as the item has them. The mixed response has its delay
+removed and the interaural delay put back as a fractional delay in the ear's pipe, so a path at the
+front of the head lands at the sample of its length, within 6 samples of 1,480 in the test. The
+strongest 16 paths, ranked by level with a margin of 1.5 times to keep a path from changing places
+at a tie, each have a filter of their own for each ear, and the rest go with the eight lines of
+the tail onto a fixed bed of twelve virtual speakers at the vertices of an icosahedron, whose
+responses are baked from the head. A source with 40 paths renders. The mixing glides each sample
+and runs on the voice's own count of 64, so the output is the same for blocks of 100 and 480
+samples, to 1.2e-7. A head turned from facing the source to the side swaps the louder ear, 15.9 dB
+and then -14.6 dB. The front is within 0.33 dB of the mono render, the tail is the same in both
+ears, a source that moves has a steepest step of 0.0607, as a steady sine does, a head set at
+another rate than the renderer's is refused, and a renderer without a head refuses the stereo
+overloads.
+
+No item is disputed. `HrtfSet.Load` reads the file by a path and `HrtfSet.Open` by name, the
+folder defaulting to `data/hrtf` beside the library, which the project copies to the output. The
+files read under `-I` of Python and numpy in a venv, with pyfive in place of h5py where the
+interpreter is too new for h5py.

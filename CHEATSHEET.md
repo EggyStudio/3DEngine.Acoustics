@@ -143,13 +143,31 @@ float SwapSeconds = 0.001f;                              // The seconds within w
 Renderer(int sampleRate);                                // A renderer for a sample rate
 int SampleRate { get; }                                  // The samples a second
 float SpeedOfSound { get; set; }                         // The speed of sound in meters a second that the tail's line lengths are set by
+HrtfSet? Head { get; set; }                              // The head the stereo overloads hear through, or none
 Room Room { get; }                                       // The room the tail is of
 int SourceCount { get; }                                 // The sources the renderer holds, not counting those that are fading out
+void SetListener(in Listener listener);                  // Gives the renderer the listener, whose axes turn each path's arrival into the head's
 void SetRoom(in Room room);                              // Gives the renderer the room the listener is in
 void SetPaths(int sourceId, PathSet paths);              // Gives a source the paths and the send of an answer, which it glides to
 void RemoveSource(int sourceId);                         // Lets a source's paths and its feed to the tail fade out, and forgets it once they have
 void Render(int sourceId, ReadOnlySpan<float> input, Span<float> output);  // Adds what the listener hears of a source's block by its paths to the output, and what it feeds the tail to the block the tail is made from
 void RenderTail(Span<float> output);                     // Adds the room's tail of every source, and the fading ends of the sources that were removed, to a block
+void Render(int sourceId, ReadOnlySpan<float> input, Span<float> left, Span<float> right);  // Adds what the listener's two ears hear of a source's block by its paths to the two outputs, each path from the direction it arrives, and what it feeds the tail to the block the tail is made from
+void RenderTail(Span<float> left, Span<float> right);    // Adds the room's tail of every source, and the fading ends of the sources that were removed, to the two ears' blocks
+
+class HrtfSet                                            // The head-related impulse responses of one measured head, which turn a direction into what each ear hears of a sound that comes from it
+string DefaultName = "sadie2/d1";                        // The head that Open takes where none is named, the Neumann KU100 dummy head of SADIE II
+string Name { get; }                                     // The name the head was opened by, or the file's name where it was loaded by path
+int SampleRate { get; }                                  // The samples a second the responses are at
+int Taps { get; }                                        // The samples of a response
+int Lead { get; }                                        // The sample of a response at which its onset lies, which a renderer reads its input that much earlier to make up
+int Directions { get; }                                  // The directions the head was measured in
+float LongestDelay { get; }                              // The most any ear's delay is beyond the earliest ear of the set, in samples
+string DefaultDirectory { get; }                         // The folder the repository's heads are copied to beside the built library
+IReadOnlyList<string> Available(string? directory = null);  // The names of the heads a folder holds, as set/head
+HrtfSet Open(string name = "sadie2/d1", int sampleRate = 0, string? directory = null);  // Reads a head by its name
+HrtfSet Load(string path, int sampleRate = 0);           // Reads a head from a file
+void Response(Vector3 direction, Span<float> left, Span<float> right, out float leftDelay, out float rightDelay);  // Gives the response of each ear for a direction, with the delay of each ear to be put back
 
 class SpeakerLayout                                      // Where a host's speakers stand round the listener, and the gain each takes of a sound that arrives from a direction
 int Count { get; }                                       // The number of speakers, which is the length of the gains

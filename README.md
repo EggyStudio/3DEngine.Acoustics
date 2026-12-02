@@ -27,10 +27,37 @@ lands.
 | `Diffraction` | The decibels an edge holds back at a Fresnel number, the Kirchhoff half-plane integral worked in code |
 | `PathSet`, `AcousticPath`, `PathKind` and `Room` | What comes back, each path's length, delay, gain by band, direction of arrival and a key that is the same across updates, the occlusion of the direct line, and the tail of the room |
 | `Renderer` | The samples a host without a mixer plays, which reads each source's block through each path's delay, glided so a moving path shifts in pitch, and through the path's gains by band, with the tail of the room added as a feedback delay network of eight lines whose decay follows the room's |
+| `HrtfSet` | A measured head, read from the module's flat file by set and head name, which gives for any direction the response of each ear and the delay between them, mixed from the three measurements that surround it, so that a `Renderer` given it as its `Head` renders for the ears in `Render(int, ReadOnlySpan<float>, Span<float>, Span<float>)` and `RenderTail(Span<float>, Span<float>)` |
 | `SpeakerLayout` | Where a host's speakers stand round the listener, a pair for stereo, a ring or a sphere, and the gain each takes of a sound from a direction, by constant-power pan, by vector-based amplitude panning over a ring's pair or a sphere's triangle, with the power kept whatever the direction |
 
 The module takes the Materials module as a git submodule, `modules/Materials`, for the type of a
 number by octave band and the published figures of walls.
+
+## Heads
+
+A `Renderer` given a `HrtfSet` as its `Head` renders for the ears. Each path and each of the
+tail's lines is placed from the direction it arrives at, relative to the listener's axes. The
+strongest 16 paths each have a filter of their own for each ear, with the interaural delay put
+back as a fractional delay, and the rest are carried with the tail on a fixed bed of twelve
+virtual speakers whose responses are baked from the head. A path closer than about 1.4 ms, 0.49 m
+of path, is heard late, since the responses begin that long into their samples so that the
+low-frequency swell before each pulse is kept.
+
+A head is named by its set and its head, as in `sadie2/d1`, and `HrtfSet.Open` takes the name, the
+sample rate the host plays at and the folder of the files, which is `data/hrtf` beside the library
+where the project copies it. The default is `sadie2/d1`, the Neumann KU100 of SADIE II. The files
+are written by `scripts/hrtf.py` from the published SOFA files, each with the license of its set
+beside it and a note of the conversion.
+
+| Set | Licensed under | The repository holds | `scripts/hrtf.py` fetches |
+|---|---|---|---|
+| SADIE II, University of York | Apache 2.0 | `d1`, the Neumann KU100, and `d2`, the KEMAR | `h3` to `h20`, the human subjects |
+| MIT KEMAR | Free with attribution | `normal` and `large`, the two pinnae | |
+| HUTUBS, TU Berlin | CC BY 4.0 | `pp96`, the FABIAN head and torso simulator | `pp1` to `pp95` |
+
+HUTUBS is never held in the repository in full. To write a head that it does not hold, run
+`python3 -I scripts/hrtf.py build --set sadie2 h3`, with `list` to see the heads of each set. The
+script needs numpy, and either h5py or pyfive to read the files.
 
 ## Taking it into an engine
 

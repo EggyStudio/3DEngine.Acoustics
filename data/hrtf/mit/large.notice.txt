@@ -1,0 +1,19 @@
+MIT KEMAR, head large: KEMAR with the large pinna, 710 directions
+
+MIT Media Lab. The data is provided without any usage restrictions, and the authors
+ask that Gardner, W. G. and Martin, K. D. (1995), "HRTF measurements of a KEMAR",
+Journal of the Acoustical Society of America 97, 3907-3908, is cited where it is
+used for research or commercial applications. The SOFA files were converted from
+the measurements by Piotr Majdak and Michael Mihocic of the Acoustics Research
+Institute of the Austrian Academy of Sciences, and are published at
+https://sofacoustics.org/data/database/mit/.
+
+The flat file large.ahrf was written by scripts/hrtf.py from the SOFA file at
+https://sofacoustics.org/data/database/mit/mit_kemar_large_pinna.sofa
+and is changed from it. The 710 responses of 512 samples at 44100 Hz are
+advanced so that the onset of each lies at a fixed sample and the delay of each ear is
+stored apart, the responses are scaled by one number so that the mean magnitude from 200
+to 600 Hz is one, and the samples are stored as 16 bit integers. Nothing else is changed.
+
+What the file says of itself. License: This HRTF data is provided without any usage restrictions. It is requested that you cite Gardner and Martin (1995) when using this data for research or commercial applications.
+Organization: MIT Media Lab
