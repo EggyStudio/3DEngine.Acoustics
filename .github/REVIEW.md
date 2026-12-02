@@ -267,8 +267,14 @@ part at a time, the way a sound travels first.
 
 ## Verdicts
 
-No verdict is open.
+One verdict is open, the first red run.
 
+1. **Run 46851905410 of `6937700` was red on the three systems (2026-12-02).** The build with
+    warnings as errors failed on every runner before any test ran, where the desktop reported the
+    file's tests and the source checks passing; the amend of a comment line left the commit unbuilt
+    as committed. The mend is one commit on top that builds clean from the tree it commits, with the
+    warning named in the reply, and the run is read again on it. A commit is built with warnings as
+    errors from the tree it commits before it is reported clean, an amend among them.
 ## Decisions
 
 1. **The module plays nothing and names no host.** It gives numbers and samples, and each host keeps
@@ -976,3 +982,12 @@ through a wall of 20 dB are 0.1 times the direct ones to 1e-5 of the peak. The w
 chosen by the tests, and the interpolation between the band centers is the module's own choice,
 since no source read prints how a reduction index runs between its bands. I made no
 sheet, since the reading is these identities and not a spectrum. No item is disputed.
+
+Reply to the first verdict. The strict build of 6937700 as committed fails with two errors, both
+xUnit2000 in `Acoustics.Tests/WallRingTests.cs`, at lines 70 and 108, where the literal 30.0 and
+the constant 6.0206 stood as the `actual` of `Assert.Equal(expected, actual, tolerance)` and the
+analyzer asks for them as the `expected`. The two arguments are swapped in one commit on top. The
+fault was mine: the strict build I reported for 917c4cf was an incremental one that ran after
+`dotnet test` had compiled the same inputs, so the analyzers did not run again, and the amend ran
+only the file's tests. The tree is built with `--no-incremental -warnaserror` before it is
+committed, and it gives 0 warnings and 0 errors. No item is disputed.

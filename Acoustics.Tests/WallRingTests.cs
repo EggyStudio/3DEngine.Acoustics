@@ -67,7 +67,7 @@ public sealed class WallRingTests
         {
             Assert.Equal(ring.Modes[i].Frequency, heard.Modes[i].Frequency);
             Assert.Equal(ring.Modes[i].Decay, heard.Modes[i].Decay);
-            Assert.Equal(20.0 * Math.Log10(ring.Modes[i].Amplitude / heard.Modes[i].Amplitude), 30.0, 0.01);
+            Assert.Equal(30.0, 20.0 * Math.Log10(ring.Modes[i].Amplitude / heard.Modes[i].Amplitude), 0.01);
         }
     }
 
@@ -105,7 +105,7 @@ public sealed class WallRingTests
         var none = ring.Through(surface, 0f);
         for (var i = 0; i < ring.Modes.Count; i++)
         {
-            Assert.Equal(20.0 * Math.Log10(thin.Modes[i].Amplitude / thick.Modes[i].Amplitude), 6.0206, 0.01);
+            Assert.Equal(6.0206, 20.0 * Math.Log10(thin.Modes[i].Amplitude / thick.Modes[i].Amplitude), 0.01);
             Assert.Equal(ring.Modes[i].Amplitude, none.Modes[i].Amplitude);
         }
     }

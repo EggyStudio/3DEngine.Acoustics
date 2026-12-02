@@ -37,6 +37,8 @@ the speed, 17 in all three against the 12 to 22 and the 14 to 19 the two measure
 
 Commits that day
 
+- `6937700` The acoustic surface carries the modulus and the bounce of its material, and a struck
+  body rings through a wall held back by the wall's own reduction index at each mode.
 - `90543c8` Rubbing gives the force that sliding and rolling put into a ringing body from the
   friction, the load, a stated roughness and the speed, by the printed law of the sound level.
 - `246d1af` A source that makes its own samples from the rings of struck bodies and from filtered
